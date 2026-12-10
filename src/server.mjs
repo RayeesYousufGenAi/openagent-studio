@@ -15,6 +15,7 @@ export function createApi(token,store){
  if(req.method==="GET"&&["/","/dashboard.js"].includes(req.url)){const js=req.url!=="/";res.writeHead(200,{"Content-Type":js?"text/javascript":"text/html","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff"});return res.end(readFileSync(new URL(js?"../public/dashboard.js":"../public/dashboard.html",import.meta.url)));}
  const supplied=Buffer.from(req.headers.authorization??"");
  if(supplied.length!==expected.length||!timingSafeEqual(supplied,expected))return send(401,{error:"Unauthorized"});
+ if(req.method==="GET"&&store&&req.url==="/v1/jobs")return send(200,store.listJobs());
  if(req.method==="GET"&&store&&req.url==="/v1/schedules")return send(200,store.listSchedules());
  if(req.method==="GET"&&store&&req.url==="/v1/interrupted")return send(200,store.listInterrupted().map(({id,createdAt})=>({id,createdAt})));
  if(req.method==="GET"&&store&&req.url==="/v1/approvals")return send(200,store.listApprovals());
@@ -28,7 +29,7 @@ export function createApi(token,store){
  const chunks=[];let size=0;
  for await(const chunk of req){size+=chunk.length;if(size>65536){send(413,{error:"Body too large"});return;}chunks.push(chunk);}
  const raw=Buffer.concat(chunks);
- if(req.url==="/v1/webhook"){const signature=req.headers["x-openagent-signature"];if(!verifyWebhook({secret:process.env.OPENAGENT_WEBHOOK_SECRET,raw,timestamp:req.headers["x-openagent-timestamp"],signature}))return send(401,{error:"Invalid signature"});if(!store.claimWebhook(signature))return send(409,{error:"Replay rejected"});return send(202,{status:"accepted"});}
+ if(req.url==="/v1/webhook"){const signature=req.headers["x-openagent-signature"];if(!verifyWebhook({secret:process.env.OPENAGENT_WEBHOOK_SECRET,raw,timestamp:req.headers["x-openagent-timestamp"],signature}))return send(401,{error:"Invalid signature"});const event=JSON.parse(raw.toString("utf8"));const id=store.enqueueWebhook(signature,event.workflowId,event.input??{});if(!id)return send(409,{error:"Replay rejected"});return send(202,{status:"accepted",jobId:id});}
  const body=JSON.parse(raw.toString("utf8"));
  if(req.url==="/v1/schedules")return send(201,store.addSchedule(body.workflowId,body.intervalMs));
  if(req.url==="/v1/schedules/remove"){store.removeSchedule(body.id);return send(200,{status:"removed"});}
