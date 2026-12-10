@@ -1,3 +1,4 @@
+import {summarizeUsage} from "./usage.mjs";
 import {createAI} from "./ai.mjs";
 import {readFileSync} from "node:fs";
 import {createServer} from "node:http";
@@ -13,6 +14,8 @@ export function createApi(token,store){
  const supplied=Buffer.from(req.headers.authorization??"");
  if(supplied.length!==expected.length||!timingSafeEqual(supplied,expected))return send(401,{error:"Unauthorized"});
  if(req.method==="GET"&&store&&req.url==="/v1/workflows")return send(200,store.listWorkflows());
+ if(req.method==="GET"&&store&&req.url==="/v1/usage")return send(200,summarizeUsage(store.listRuns()));
+ if(req.method==="GET"&&req.url==="/v1/templates")return send(200,JSON.parse(readFileSync(new URL("../templates/agents.json",import.meta.url),"utf8")));
  if(req.method==="GET"&&store&&req.url==="/v1/runs")return send(200,store.listRuns());
  if(req.method!=="POST"||!(req.url==="/v1/run"||(store&&req.url==="/v1/workflows")))return send(404,{error:"Not found"});
  if(req.headers["content-type"]?.split(";")[0]!=="application/json")return send(415,{error:"JSON required"});
