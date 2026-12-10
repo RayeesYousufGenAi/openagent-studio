@@ -13,7 +13,7 @@ jobs:
           node-version: '22'
       - run: docker build -t openagent-ci .
       - run: docker run -d --name studio-ci -p 127.0.0.1:3000:3000 -e OPENAGENT_TOKEN=test-token-123456789012345678901234567890 openagent-ci
-      - run: curl --retry 15 --retry-connrefused --retry-delay 1 --fail http://127.0.0.1:3000/health
+      - run: curl --retry 30 --retry-all-errors --retry-delay 1 --connect-timeout 2 --max-time 5 --fail http://127.0.0.1:3000/health
       - run: npm install --no-save --package-lock=false @playwright/test@1.51.1
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test e2e/smoke.spec.mjs --workers=1
