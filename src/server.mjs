@@ -14,6 +14,7 @@ export function createApi(token,store){
  if(req.method==="GET"&&["/","/dashboard.js"].includes(req.url)){const js=req.url!=="/";res.writeHead(200,{"Content-Type":js?"text/javascript":"text/html","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff"});return res.end(readFileSync(new URL(js?"../public/dashboard.js":"../public/dashboard.html",import.meta.url)));}
  const supplied=Buffer.from(req.headers.authorization??"");
  if(supplied.length!==expected.length||!timingSafeEqual(supplied,expected))return send(401,{error:"Unauthorized"});
+ if(req.method==="GET"&&store&&req.url==="/v1/interrupted")return send(200,store.listInterrupted().map(({id,createdAt})=>({id,createdAt})));
  if(req.method==="GET"&&store&&req.url==="/v1/approvals")return send(200,store.listApprovals());
  if(req.method==="GET"&&store&&req.url==="/v1/workflows")return send(200,store.listWorkflows());
  if(req.method==="GET"&&store&&req.url==="/v1/usage")return send(200,summarizeUsage(store.listRuns()));
@@ -30,7 +31,7 @@ export function createApi(token,store){
  if(req.url==="/v1/approvals/decide"){
  if(!["approve","reject"].includes(body.decision)||typeof body.id!=="string")return send(400,{error:"Invalid decision"});
  const item=store.takeApproval(body.id);if(!item)return send(404,{error:"Approval not found"});
- if(body.decision==="reject"){store.addRun({...item.result,status:"rejected"});return send(200,{status:"rejected"});}
+ if(body.decision==="reject"){store.addRun({...item.result,status:"rejected"});store.finishInterrupted(item.id);return send(200,{status:"rejected"});}
  workflow=item.workflow;input=item.input;checkpoint={...item.result,approvedNode:item.result.approvalNode};
  }
  if(!store&&workflow?.nodes?.some(n=>n.type==="approval"))return send(400,{error:"Approval requires persistent storage"});
@@ -39,6 +40,7 @@ export function createApi(token,store){
  const result=await runWorkflow(workflow,input,{...builtinHandlers,integration:createIntegrations(),ai:createAI({env:{...process.env,OPENAGENT_MAX_AI_CALLS:String(remaining)}})},checkpoint);
  if(result.status==="paused"){result.approvalId=store.addApproval(workflow,input,result);}
  else if(store)store.addRun(result);
+ if(checkpoint)store.finishInterrupted(body.id);
  return send(200,result);
  }catch{return send(400,{error:"Invalid workflow or request"});}
  });
