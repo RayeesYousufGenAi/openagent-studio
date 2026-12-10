@@ -1,3 +1,4 @@
+import {createIntegrations} from "./integrations.mjs";
 import {summarizeUsage} from "./usage.mjs";
 import {createAI} from "./ai.mjs";
 import {readFileSync} from "node:fs";
@@ -35,7 +36,7 @@ export function createApi(token,store){
  if(!store&&workflow?.nodes?.some(n=>n.type==="approval"))return send(400,{error:"Approval requires persistent storage"});
  const completedAI=checkpoint?.events?.filter(e=>e.status==="completed"&&workflow.nodes.some(n=>n.id===e.id&&n.type==="ai")).length??0;
  const remaining=Math.max(0,Number(process.env.OPENAGENT_MAX_AI_CALLS??5)-completedAI);
- const result=await runWorkflow(workflow,input,{...builtinHandlers,ai:createAI({env:{...process.env,OPENAGENT_MAX_AI_CALLS:String(remaining)}})},checkpoint);
+ const result=await runWorkflow(workflow,input,{...builtinHandlers,integration:createIntegrations(),ai:createAI({env:{...process.env,OPENAGENT_MAX_AI_CALLS:String(remaining)}})},checkpoint);
  if(result.status==="paused"){result.approvalId=store.addApproval(workflow,input,result);}
  else if(store)store.addRun(result);
  return send(200,result);
