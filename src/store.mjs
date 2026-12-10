@@ -13,6 +13,10 @@ export function createStore(dir,key=process.env.OPENAGENT_STORAGE_KEY){
  if(migrate)save(state);
  return {
  claimWebhook(signature,now=Date.now()){if(!/^[a-f0-9]{64}$/.test(signature))throw Error("Invalid signature");const seen=(state.webhooks??[]).filter(x=>x.expires>now);if(seen.some(x=>x.signature===signature))return false;if(seen.length>=10000)throw Error("Replay cache full");save({...state,webhooks:[...seen,{signature,expires:now+600001}]});return true;},
+ listSchedules:()=>structuredClone(state.schedules??[]),
+ addSchedule(workflowId,intervalMs,now=Date.now()){if(!state.workflows.some(w=>w.id===workflowId)||!Number.isSafeInteger(intervalMs)||intervalMs<60000||intervalMs>2592000000)throw Error("Invalid schedule");const schedules=state.schedules??[];if(schedules.length>=20)throw Error("Schedule limit");const item={id:randomUUID(),workflowId,intervalMs,nextAt:now+intervalMs};save({...state,schedules:[...schedules,item]});return item;},
+ removeSchedule(id){save({...state,schedules:(state.schedules??[]).filter(s=>s.id!==id)});},
+ claimDueSchedules(now){const schedules=state.schedules??[],due=schedules.filter(s=>s.nextAt<=now);if(due.length)save({...state,schedules:schedules.map(s=>s.nextAt<=now?{...s,nextAt:now+s.intervalMs}:s)});return structuredClone(due);},
  listInterrupted:()=>structuredClone(state.interrupted??[]),
  finishInterrupted(id){save({...state,interrupted:(state.interrupted??[]).filter(a=>a.id!==id)});},
  listApprovals:()=>structuredClone((state.approvals??[]).map(({id,createdAt,result})=>({id,createdAt,node:result.approvalNode,outputs:result.outputs}))),
