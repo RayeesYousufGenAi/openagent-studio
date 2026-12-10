@@ -4,4 +4,21 @@ async function refresh(){el("workflows").textContent=JSON.stringify(await api("/
 function action(fn){return async()=>{try{await fn();el("status").textContent="Done";}catch(e){el("status").textContent=e.message;}};}
 el("refresh").onclick=action(refresh);
 el("save").onclick=action(async()=>{await api("/v1/workflows",{name:el("name").value,workflow:JSON.parse(el("definition").value)});await refresh();});
-el("run").onclick=action(async()=>{await api("/v1/run",{workflow:JSON.parse(el("definition").value)});await refresh();});
+el("run").onclick=action(async()=>{const result=await api("/v1/run",{workflow:JSON.parse(el("definition").value)});await refresh();if(result.status!=="completed")throw Error("Execution failed at "+result.failedNode);});
+
+let nodes=[{id:"a",type:"input",x:30,y:30}],selected=null;
+const graph=el("graph"),edges=el("edges");
+function render(){
+ el("definition").value=JSON.stringify({nodes},null,2);
+ graph.querySelectorAll(".node").forEach(n=>n.remove());edges.replaceChildren();
+ for(const n of nodes){
+ for(const d of n.dependsOn??[]){const source=nodes.find(v=>v.id===d);if(!source)continue;const line=document.createElementNS("http://www.w3.org/2000/svg","line");for(const [k,v] of Object.entries({x1:source.x+65,y1:source.y+27,x2:n.x+65,y2:n.y+27,stroke:"#a5b4fc","stroke-width":3}))line.setAttribute(k,v);edges.append(line);}
+ const b=document.createElement("button");b.className="node"+(selected===n.id?" selected":"");b.textContent=n.type+" · "+n.id.slice(0,8);b.style.left=n.x+"px";b.style.top=n.y+"px";b.draggable=true;b.onclick=()=>{selected=n.id;render();};b.ondragstart=e=>{e.dataTransfer.setData("text/plain",n.id);e.dataTransfer.effectAllowed="move";};graph.append(b);
+ }
+ const n=nodes.find(v=>v.id===selected);el("selected").textContent=n?n.type+" / "+n.id:"No selection";el("deps").replaceChildren();for(const v of nodes.filter(v=>v.id!==selected)){const o=new Option(v.type+" / "+v.id,v.id);o.selected=Boolean(n?.dependsOn?.includes(v.id));el("deps").append(o);}el("config").value=JSON.stringify(n?.config?.value??null);el("apply").disabled=!n;el("remove").disabled=!n;
+}
+graph.ondragover=e=>e.preventDefault();graph.ondrop=e=>{e.preventDefault();const n=nodes.find(v=>v.id===e.dataTransfer.getData("text/plain"));if(!n)return;const r=graph.getBoundingClientRect();n.x=Math.max(0,Math.min(870,e.clientX-r.left-65));n.y=Math.max(0,Math.min(645,e.clientY-r.top-27));render();};
+el("add").onclick=()=>{if(nodes.length>=100)return;const id=crypto.randomUUID();nodes.push({id,type:el("kind").value,x:30+(nodes.length%5)*170,y:30+(Math.floor(nodes.length/5)%8)*80});selected=id;render();};
+el("template").onclick=()=>{if(!confirm("Replace current draft?"))return;nodes=[{id:"input",type:"input",x:30,y:100},{id:"policy",type:"constant",config:{value:"Review required"},x:30,y:220},{id:"collect",type:"collect",dependsOn:["input","policy"],x:350,y:160}];selected=null;render();};
+el("apply").onclick=()=>{const n=nodes.find(v=>v.id===selected);if(!n)return;try{const deps=Array.from(el("deps").selectedOptions,o=>o.value);const config=n.type==="constant"?{value:JSON.parse(el("config").value)}:{};const reaches=(id,seen=new Set())=>{if(id===n.id)return true;if(seen.has(id))return false;seen.add(id);return (nodes.find(v=>v.id===id)?.dependsOn??[]).some(d=>reaches(d,seen));};if(deps.some(d=>reaches(d)))throw Error("Connection would create a cycle");n.dependsOn=deps;n.config=config;render();}catch(e){el("status").textContent=e.message;}};
+el("remove").onclick=()=>{nodes=nodes.filter(n=>n.id!==selected);for(const n of nodes)n.dependsOn=(n.dependsOn??[]).filter(d=>d!==selected);selected=null;render();};render();
