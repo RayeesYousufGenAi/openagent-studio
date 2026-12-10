@@ -15,8 +15,11 @@ export function createStore(dir,key=process.env.OPENAGENT_STORAGE_KEY){
  const appendJobs=(jobs,added)=>{const next=[...jobs,...added];if(next.length>100)throw Error("Job queue full");return next;};
  return {
  claimWebhook(signature,now=Date.now()){if(!/^[a-f0-9]{64}$/.test(signature))throw Error("Invalid signature");const seen=(state.webhooks??[]).filter(x=>x.expires>now);if(seen.some(x=>x.signature===signature))return false;if(seen.length>=10000)throw Error("Replay cache full");save({...state,webhooks:[...seen,{signature,expires:now+600001}]});return true;},
+ resolveJob(id,decision){const jobs=state.jobs??[],j=jobs.find(j=>j.id===id&&j.status==="uncertain");if(!j)return false;save({...state,jobs:decision==="retry"?jobs.map(x=>x.id===id?{...x,status:"queued"}:x):jobs.filter(x=>x.id!==id)});return true;},
+ markUncertain(id){save({...state,jobs:(state.jobs??[]).map(j=>j.id===id?{...j,status:"uncertain"}:j)});},
+ resolveInterrupted(id,decision){const items=state.interrupted??[],a=items.find(x=>x.id===id);if(!a)return false;const pending=state.approvals??[];if(decision==="retry"&&pending.length>=20)throw Error("Approval queue full");save({...state,interrupted:items.filter(x=>x.id!==id),approvals:decision==="retry"?[...pending,{...a,id:randomUUID()}]:pending});return true;},
  listJobs:()=>structuredClone((state.jobs??[]).map(({id,workflowId,source,status,createdAt})=>({id,workflowId,source,status,createdAt}))),
- claimJob(){const jobs=state.jobs??[],job=jobs.find(j=>j.status==="queued");if(!job)return null;save({...state,jobs:jobs.map(j=>j.id===job.id?{...j,status:"running"}:j)});return structuredClone(job);},
+ claimJob(sources=["schedule","webhook"]){const jobs=state.jobs??[],job=jobs.find(j=>j.status==="queued"&&sources.includes(j.source));if(!job)return null;save({...state,jobs:jobs.map(j=>j.id===job.id?{...j,status:"running"}:j)});return structuredClone(job);},
  finishJob(id){save({...state,jobs:(state.jobs??[]).filter(j=>j.id!==id)});},
  recoverJobs(){save({...state,jobs:(state.jobs??[]).map(j=>j.status==="running"?{...j,status:"uncertain"}:j)});},
  enqueueWebhook(signature,workflowId,input,now=Date.now()){if(!state.workflows.some(w=>w.id===workflowId))throw Error("Unknown workflow");const seen=(state.webhooks??[]).filter(x=>x.expires>now);if(seen.some(x=>x.signature===signature))return null;if(seen.length>=10000)throw Error("Replay cache full");const job=makeJob(workflowId,input,"webhook");save({...state,webhooks:[...seen,{signature,expires:now+600001}],jobs:appendJobs(state.jobs??[],[job])});return job.id;},
