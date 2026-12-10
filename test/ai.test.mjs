@@ -1,0 +1,5 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createAI} from "../src/ai.mjs";
+test("normalizes OpenAI usage and uses server credential",async()=>{const ai=createAI({env:{OPENAI_API_KEY:"mock"},fetcher:async(url,opts)=>{assert.equal(url,"https://api.openai.com/v1/chat/completions");assert.equal(opts.headers.authorization,"Bearer mock");return {ok:true,json:async()=>({choices:[{message:{content:"hello"}}],usage:{prompt_tokens:3,completion_tokens:2}})};}});const r=await ai({config:{provider:"openai",model:"test",prompt:"hi"},dependencies:{}});assert.deepEqual(r.usage,{inputTokens:3,outputTokens:2});});
+test("rejects unknown provider and missing credentials",async()=>{const ai=createAI({env:{},fetcher:()=>{throw Error("unexpected network");}});await assert.rejects(ai({config:{provider:"evil",model:"test",prompt:"hi"},dependencies:{}}),/Invalid/);await assert.rejects(ai({config:{provider:"openai",model:"test",prompt:"hi"},dependencies:{}}),/not configured/);});
