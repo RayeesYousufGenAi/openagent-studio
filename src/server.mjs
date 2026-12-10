@@ -1,3 +1,4 @@
+import {createAI} from "./ai.mjs";
 import {readFileSync} from "node:fs";
 import {createServer} from "node:http";
 import {timingSafeEqual} from "node:crypto";
@@ -20,7 +21,7 @@ export function createApi(token,store){
  for await(const chunk of req){size+=chunk.length;if(size>65536){send(413,{error:"Body too large"});return;}chunks.push(chunk);}
  const body=JSON.parse(Buffer.concat(chunks).toString("utf8"));
  if(req.url==="/v1/workflows")return send(201,store.addWorkflow(body.name,body.workflow));
- const result=await runWorkflow(body.workflow,body.input??{},builtinHandlers);
+ const result=await runWorkflow(body.workflow,body.input??{},{...builtinHandlers,ai:createAI(),approval:()=>{throw Error("Manual approval required; resume not implemented");}});
  if(store)store.addRun(result);
  return send(200,result);
  }catch{return send(400,{error:"Invalid workflow or request"});}
