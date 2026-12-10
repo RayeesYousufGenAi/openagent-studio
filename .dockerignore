@@ -1,0 +1,5 @@
+.git
+.env*
+.openagent-data
+node_modules
+*.log
