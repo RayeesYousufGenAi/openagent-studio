@@ -8,6 +8,9 @@ export function createStore(dir){
  try{state=JSON.parse(readFileSync(path,"utf8"));}catch(e){if(e.code!=="ENOENT")throw e;}
  function save(next){const tmp=path+"."+randomUUID();writeFileSync(tmp,JSON.stringify(next),{mode:0o600,flag:"wx"});renameSync(tmp,path);state=next;}
  return {
+ listApprovals:()=>structuredClone((state.approvals??[]).map(({id,createdAt,result})=>({id,createdAt,node:result.approvalNode,outputs:result.outputs}))),
+ addApproval(workflow,input,result){const pending=state.approvals??[];if(pending.length>=20)throw Error("Approval queue full");const item={id:randomUUID(),createdAt:new Date().toISOString(),workflow,input,result};if(Buffer.byteLength(JSON.stringify(item))>1048576)throw Error("Checkpoint too large");save({...state,approvals:[...pending,item]});return item.id;},
+ takeApproval(id){const pending=state.approvals??[],item=pending.find(a=>a.id===id);if(!item)return null;save({...state,approvals:pending.filter(a=>a.id!==id)});return structuredClone(item);},
  listWorkflows:()=>structuredClone(state.workflows),
  listRuns:()=>structuredClone(state.runs),
  addWorkflow(name,workflow){if(typeof name!=="string"||!name.trim()||name.length>120||!Array.isArray(workflow?.nodes)||workflow.nodes.length>100)throw Error("Invalid workflow");if(state.workflows.length>=100)throw Error("Storage limit");const item={id:randomUUID(),name,workflow,createdAt:new Date().toISOString()};save({...state,workflows:[...state.workflows,item]});return structuredClone(item);},
