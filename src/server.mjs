@@ -13,19 +13,31 @@ export function createApi(token,store){
  if(req.method==="GET"&&["/","/dashboard.js"].includes(req.url)){const js=req.url!=="/";res.writeHead(200,{"Content-Type":js?"text/javascript":"text/html","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff"});return res.end(readFileSync(new URL(js?"../public/dashboard.js":"../public/dashboard.html",import.meta.url)));}
  const supplied=Buffer.from(req.headers.authorization??"");
  if(supplied.length!==expected.length||!timingSafeEqual(supplied,expected))return send(401,{error:"Unauthorized"});
+ if(req.method==="GET"&&store&&req.url==="/v1/approvals")return send(200,store.listApprovals());
  if(req.method==="GET"&&store&&req.url==="/v1/workflows")return send(200,store.listWorkflows());
  if(req.method==="GET"&&store&&req.url==="/v1/usage")return send(200,summarizeUsage(store.listRuns()));
  if(req.method==="GET"&&req.url==="/v1/templates")return send(200,JSON.parse(readFileSync(new URL("../templates/agents.json",import.meta.url),"utf8")));
  if(req.method==="GET"&&store&&req.url==="/v1/runs")return send(200,store.listRuns());
- if(req.method!=="POST"||!(req.url==="/v1/run"||(store&&req.url==="/v1/workflows")))return send(404,{error:"Not found"});
+ if(req.method!=="POST"||!(req.url==="/v1/run"||(store&&["/v1/workflows","/v1/approvals/decide"].includes(req.url))))return send(404,{error:"Not found"});
  if(req.headers["content-type"]?.split(";")[0]!=="application/json")return send(415,{error:"JSON required"});
  try{
  const chunks=[];let size=0;
  for await(const chunk of req){size+=chunk.length;if(size>65536){send(413,{error:"Body too large"});return;}chunks.push(chunk);}
  const body=JSON.parse(Buffer.concat(chunks).toString("utf8"));
  if(req.url==="/v1/workflows")return send(201,store.addWorkflow(body.name,body.workflow));
- const result=await runWorkflow(body.workflow,body.input??{},{...builtinHandlers,ai:createAI(),approval:()=>{throw Error("Manual approval required; resume not implemented");}});
- if(store)store.addRun(result);
+ let workflow=body.workflow,input=body.input??{},checkpoint=null;
+ if(req.url==="/v1/approvals/decide"){
+ if(!["approve","reject"].includes(body.decision)||typeof body.id!=="string")return send(400,{error:"Invalid decision"});
+ const item=store.takeApproval(body.id);if(!item)return send(404,{error:"Approval not found"});
+ if(body.decision==="reject"){store.addRun({...item.result,status:"rejected"});return send(200,{status:"rejected"});}
+ workflow=item.workflow;input=item.input;checkpoint={...item.result,approvedNode:item.result.approvalNode};
+ }
+ if(!store&&workflow?.nodes?.some(n=>n.type==="approval"))return send(400,{error:"Approval requires persistent storage"});
+ const completedAI=checkpoint?.events?.filter(e=>e.status==="completed"&&workflow.nodes.some(n=>n.id===e.id&&n.type==="ai")).length??0;
+ const remaining=Math.max(0,Number(process.env.OPENAGENT_MAX_AI_CALLS??5)-completedAI);
+ const result=await runWorkflow(workflow,input,{...builtinHandlers,ai:createAI({env:{...process.env,OPENAGENT_MAX_AI_CALLS:String(remaining)}})},checkpoint);
+ if(result.status==="paused"){result.approvalId=store.addApproval(workflow,input,result);}
+ else if(store)store.addRun(result);
  return send(200,result);
  }catch{return send(400,{error:"Invalid workflow or request"});}
  });
