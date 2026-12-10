@@ -1,0 +1,23 @@
+name: Runtime validation
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: docker build -t openagent-ci .
+      - run: docker run -d --name studio-ci -p 127.0.0.1:3000:3000 -e OPENAGENT_TOKEN=test-token-123456789012345678901234567890 openagent-ci
+      - run: curl --retry 15 --retry-connrefused --retry-delay 1 --fail http://127.0.0.1:3000/health
+      - run: npm install --no-save --package-lock=false @playwright/test@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test e2e/smoke.spec.mjs --workers=1
+      - if: always()
+        run: docker logs studio-ci || true
+      - if: always()
+        run: docker rm -f studio-ci || true
