@@ -20,4 +20,7 @@ Open http://127.0.0.1:3000 and enter the generated token. Saved workflow definit
 See [API documentation](docs/API.md) and [roadmap](docs/ROADMAP.md).
 
 ## Status
-Experimental, not production-ready. No AI integrations, drag-and-drop editor, billing or public deployment yet. Do not expose the local API to the internet. Open-source licensing is not yet selected.
+Experimental, not production-ready. No AI integrations, billing or public deployment yet. Do not expose the local API to the internet. Open-source licensing is not yet selected.
+
+## Visual editor
+Add input, constant or collect nodes. Drag nodes on the canvas to position them. Select a node, choose its dependencies and apply configuration to create connections. Load the sample template to explore a three-node workflow. Save creates a new stored workflow; reopening saved drafts and touch dragging are not implemented yet. The editor rejects cyclic connections.
