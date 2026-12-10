@@ -1,0 +1,11 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {mkdtempSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {runWorkflow,builtinHandlers} from "../src/engine.mjs";
+import {createStore} from "../src/store.mjs";
+import {createApi} from "../src/server.mjs";
+const workflow={nodes:[{id:"a",type:"input"},{id:"gate",type:"approval",dependsOn:["a"]},{id:"end",type:"collect",dependsOn:["gate"]}]};
+test("resume skips completed handlers",async()=>{let calls=0;const handlers={...builtinHandlers,input:()=>++calls};const p=await runWorkflow(workflow,{},handlers);assert.equal(p.status,"paused");const r=await runWorkflow(workflow,{},handlers,{...p,approvedNode:p.approvalNode});assert.equal(r.status,"completed");assert.equal(calls,1);});
+test("persistent approval API supports approve, reject and duplicate rejection",async()=>{const dir=mkdtempSync(join(tmpdir(),"approval-")),token="a".repeat(32);const store=createStore(dir),server=createApi(token,store);await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));const base="http://127.0.0.1:"+server.address().port;async function api(path,body){const r=await fetch(base+path,{method:body?"POST":"GET",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:body?JSON.stringify(body):undefined});return [r.status,await r.json()];}try{const [,p]=await api("/v1/run",{workflow,input:{sample:1}});assert.equal(p.status,"paused");assert.equal(createStore(dir).listApprovals()[0].id,p.approvalId);const [,r]=await api("/v1/approvals/decide",{id:p.approvalId,decision:"approve"});assert.equal(r.status,"completed");assert.equal((await api("/v1/approvals/decide",{id:p.approvalId,decision:"approve"}))[0],404);const [,q]=await api("/v1/run",{workflow});assert.equal((await api("/v1/approvals/decide",{id:q.approvalId,decision:"reject"}))[1].status,"rejected");assert.equal(store.listApprovals().length,0);}finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));rmSync(dir,{recursive:true,force:true});}});
