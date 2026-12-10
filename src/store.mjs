@@ -7,12 +7,17 @@ export function createStore(dir,key=process.env.OPENAGENT_STORAGE_KEY){
  mkdirSync(dir,{recursive:true,mode:0o700});
  const path=join(dir,"state.json");
  let state={workflows:[],runs:[]};
- try{state=seal?seal.decode(readFileSync(path,"utf8")):JSON.parse(readFileSync(path,"utf8"));if(state.version===1)throw Error("Encrypted state requires storage key");}catch(e){if(e.code!=="ENOENT")throw e;}
+ let migrate=false;
+ try{const raw=readFileSync(path,"utf8"),parsed=JSON.parse(raw);if(parsed.version===1){if(!seal)throw Error("Encrypted state requires storage key");state=seal.decode(raw);}else{state=parsed;migrate=Boolean(seal);}if(!Array.isArray(state.workflows)||!Array.isArray(state.runs))throw Error("Invalid state");}catch(e){if(e.code!=="ENOENT")throw e;}
  function save(next){const tmp=path+"."+randomUUID();writeFileSync(tmp,seal?seal.encode(next):JSON.stringify(next),{mode:0o600,flag:"wx"});renameSync(tmp,path);state=next;}
+ if(migrate)save(state);
  return {
+ claimWebhook(signature,now=Date.now()){if(!/^[a-f0-9]{64}$/.test(signature))throw Error("Invalid signature");const seen=(state.webhooks??[]).filter(x=>x.expires>now);if(seen.some(x=>x.signature===signature))return false;if(seen.length>=10000)throw Error("Replay cache full");save({...state,webhooks:[...seen,{signature,expires:now+600001}]});return true;},
+ listInterrupted:()=>structuredClone(state.interrupted??[]),
+ finishInterrupted(id){save({...state,interrupted:(state.interrupted??[]).filter(a=>a.id!==id)});},
  listApprovals:()=>structuredClone((state.approvals??[]).map(({id,createdAt,result})=>({id,createdAt,node:result.approvalNode,outputs:result.outputs}))),
  addApproval(workflow,input,result){const pending=state.approvals??[];if(pending.length>=20)throw Error("Approval queue full");const item={id:randomUUID(),createdAt:new Date().toISOString(),workflow,input,result};if(Buffer.byteLength(JSON.stringify(item))>1048576)throw Error("Checkpoint too large");save({...state,approvals:[...pending,item]});return item.id;},
- takeApproval(id){const pending=state.approvals??[],item=pending.find(a=>a.id===id);if(!item)return null;save({...state,approvals:pending.filter(a=>a.id!==id)});return structuredClone(item);},
+ takeApproval(id){const pending=state.approvals??[],item=pending.find(a=>a.id===id);if(!item)return null;save({...state,approvals:pending.filter(a=>a.id!==id),interrupted:[...(state.interrupted??[]),item]});return structuredClone(item);},
  listWorkflows:()=>structuredClone(state.workflows),
  listRuns:()=>structuredClone(state.runs),
  addWorkflow(name,workflow){if(typeof name!=="string"||!name.trim()||name.length>120||!Array.isArray(workflow?.nodes)||workflow.nodes.length>100)throw Error("Invalid workflow");if(state.workflows.length>=100)throw Error("Storage limit");const item={id:randomUUID(),name,workflow,createdAt:new Date().toISOString()};save({...state,workflows:[...state.workflows,item]});return structuredClone(item);},
