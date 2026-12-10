@@ -8,6 +8,7 @@ import {timingSafeEqual} from "node:crypto";
 import {runWorkflow,builtinHandlers} from "./engine.mjs";
 export function createApi(token,store){
  if(typeof token!=="string"||token.length<32)throw Error("API token must have at least 32 characters");
+ const active=new Set();
  const expected=Buffer.from("Bearer "+token);
  return createServer({requestTimeout:10000,headersTimeout:5000},async(req,res)=>{
  const send=(status,data)=>{res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});res.end(JSON.stringify(data));};
@@ -23,7 +24,7 @@ export function createApi(token,store){
  if(req.method==="GET"&&store&&req.url==="/v1/usage")return send(200,summarizeUsage(store.listRuns()));
  if(req.method==="GET"&&req.url==="/v1/templates")return send(200,JSON.parse(readFileSync(new URL("../templates/agents.json",import.meta.url),"utf8")));
  if(req.method==="GET"&&store&&req.url==="/v1/runs")return send(200,store.listRuns());
- if(req.method!=="POST"||!(req.url==="/v1/run"||(store&&["/v1/workflows","/v1/approvals/decide","/v1/schedules","/v1/schedules/remove","/v1/webhook"].includes(req.url))))return send(404,{error:"Not found"});
+ if(req.method!=="POST"||!(req.url==="/v1/run"||(store&&["/v1/workflows","/v1/approvals/decide","/v1/schedules","/v1/schedules/remove","/v1/webhook","/v1/jobs/resolve","/v1/interrupted/resolve"].includes(req.url))))return send(404,{error:"Not found"});
  if(req.headers["content-type"]?.split(";")[0]!=="application/json")return send(415,{error:"JSON required"});
  try{
  const chunks=[];let size=0;
@@ -31,6 +32,8 @@ export function createApi(token,store){
  const raw=Buffer.concat(chunks);
  if(req.url==="/v1/webhook"){const signature=req.headers["x-openagent-signature"];if(!verifyWebhook({secret:process.env.OPENAGENT_WEBHOOK_SECRET,raw,timestamp:req.headers["x-openagent-timestamp"],signature}))return send(401,{error:"Invalid signature"});const event=JSON.parse(raw.toString("utf8"));const id=store.enqueueWebhook(signature,event.workflowId,event.input??{});if(!id)return send(409,{error:"Replay rejected"});return send(202,{status:"accepted",jobId:id});}
  const body=JSON.parse(raw.toString("utf8"));
+ if(["/v1/jobs/resolve","/v1/interrupted/resolve"].includes(req.url)){if(!["retry","discard"].includes(body.decision)||body.confirm!==true)return send(400,{error:"Explicit confirmation required"});if(active.has(body.id))return send(409,{error:"Execution active"});const ok=req.url.includes("/jobs/")?store.resolveJob(body.id,body.decision):store.resolveInterrupted(body.id,body.decision);return send(ok?200:404,{status:ok?"resolved":"not found"});}
+ let activeId;
  if(req.url==="/v1/schedules")return send(201,store.addSchedule(body.workflowId,body.intervalMs));
  if(req.url==="/v1/schedules/remove"){store.removeSchedule(body.id);return send(200,{status:"removed"});}
  if(req.url==="/v1/workflows")return send(201,store.addWorkflow(body.name,body.workflow));
@@ -38,6 +41,7 @@ export function createApi(token,store){
  if(req.url==="/v1/approvals/decide"){
  if(!["approve","reject"].includes(body.decision)||typeof body.id!=="string")return send(400,{error:"Invalid decision"});
  const item=store.takeApproval(body.id);if(!item)return send(404,{error:"Approval not found"});
+ active.add(item.id);res.once("finish",()=>active.delete(item.id));
  if(body.decision==="reject"){store.addRun({...item.result,status:"rejected"});store.finishInterrupted(item.id);return send(200,{status:"rejected"});}
  workflow=item.workflow;input=item.input;checkpoint={...item.result,approvedNode:item.result.approvalNode};
  }
