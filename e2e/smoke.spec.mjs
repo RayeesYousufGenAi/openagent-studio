@@ -1,0 +1,2 @@
+import {test,expect} from "@playwright/test";
+test("save workflow and create/remove schedule",async({page})=>{await page.goto("http://127.0.0.1:3000");await page.locator("#token").fill("test-token-123456789012345678901234567890");await page.locator("#save").click();await expect(page.locator("#status")).toHaveText("Done");await page.locator("#scheduleAdd").click();await expect(page.locator("#schedules")).toContainText("Demo");await page.locator("#schedules button").click();await expect(page.locator("#schedules")).toBeEmpty();});
