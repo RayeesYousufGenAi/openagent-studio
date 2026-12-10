@@ -1,6 +1,8 @@
 const providers={openai:["https://api.openai.com/v1/chat/completions","OPENAI_API_KEY"],deepseek:["https://api.deepseek.com/chat/completions","DEEPSEEK_API_KEY"],anthropic:["https://api.anthropic.com/v1/messages","ANTHROPIC_API_KEY"],gemini:["https://generativelanguage.googleapis.com/v1beta/models/","GEMINI_API_KEY"],ollama:["http://127.0.0.1:11434/api/chat",null]};
 export function createAI({env=process.env,fetcher=fetch}={}){
  let calls=0;
+ const limit=Number(env.OPENAGENT_MAX_AI_CALLS??5);
+ if(!Number.isInteger(limit)||limit<0||limit>5)throw Error("Invalid AI call budget");
  return async ({config,dependencies})=>{
  const {provider,model,prompt}=config;
  if(!Object.hasOwn(providers,provider)||typeof model!=="string"||!/^[a-zA-Z0-9._:-]{1,100}$/.test(model)||typeof prompt!=="string")throw Error("Invalid AI configuration");
@@ -8,7 +10,7 @@ export function createAI({env=process.env,fetcher=fetch}={}){
  if(keyName&&!key)throw Error("Provider not configured");
  if(!keyName&&env.OPENAGENT_OLLAMA!=="1")throw Error("Ollama disabled");
  const content=prompt+"\n"+JSON.stringify(dependencies);
- if(content.length>16000||++calls>5)throw Error("AI run limit exceeded");
+ if(content.length>16000||++calls>limit)throw Error("AI run limit exceeded");
  let url=base,headers={"Content-Type":"application/json"},body={model,messages:[{role:"user",content}],max_tokens:512};
  if(provider==="openai"){delete body.max_tokens;body.max_completion_tokens=512;}
  if(provider==="anthropic"){headers["x-api-key"]=key;headers["anthropic-version"]="2023-06-01";}
