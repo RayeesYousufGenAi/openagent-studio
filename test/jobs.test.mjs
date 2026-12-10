@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {mkdtempSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {createHmac} from "node:crypto";
+import {createStore} from "../src/store.mjs";
+import {createApi} from "../src/server.mjs";
+test("queued schedules survive restart and running jobs become uncertain",()=>{const dir=mkdtempSync(join(tmpdir(),"jobs-"));try{let s=createStore(dir);const w=s.addWorkflow("demo",{nodes:[]});s.addSchedule(w.id,60000,0);s.claimDueSchedules(60000);s=createStore(dir);assert.equal(s.listJobs().length,1);const job=s.claimJob();s=createStore(dir);s.recoverJobs();assert.equal(s.listJobs()[0].status,"uncertain");assert.equal(s.claimJob(),null);s.finishJob(job.id);}finally{rmSync(dir,{recursive:true,force:true});}});
+test("signed webhook queues once through HTTP",async()=>{const dir=mkdtempSync(join(tmpdir(),"hooks-")),token="t".repeat(32),secret="s".repeat(32),old=process.env.OPENAGENT_WEBHOOK_SECRET;process.env.OPENAGENT_WEBHOOK_SECRET=secret;const s=createStore(dir),w=s.addWorkflow("demo",{nodes:[]}),server=createApi(token,s);await new Promise(r=>server.listen(0,"127.0.0.1",r));try{const body=JSON.stringify({workflowId:w.id,input:{a:1}}),timestamp=String(Date.now()),signature=createHmac("sha256",secret).update(timestamp+".").update(body).digest("hex");const call=()=>fetch("http://127.0.0.1:"+server.address().port+"/v1/webhook",{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json","x-openagent-timestamp":timestamp,"x-openagent-signature":signature},body});assert.equal((await call()).status,202);assert.equal((await call()).status,409);assert.equal(s.listJobs().length,1);}finally{server.closeAllConnections();await new Promise(r=>server.close(r));if(old===undefined)delete process.env.OPENAGENT_WEBHOOK_SECRET;else process.env.OPENAGENT_WEBHOOK_SECRET=old;rmSync(dir,{recursive:true,force:true});}});
