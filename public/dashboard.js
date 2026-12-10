@@ -1,6 +1,6 @@
 const el=id=>document.getElementById(id);
 async function api(path,body){const r=await fetch(path,{method:body===undefined?"GET":"POST",headers:{authorization:"Bearer "+el("token").value,"content-type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});if(!r.ok)throw Error("Request failed: "+r.status);return r.json();}
-async function refresh(){const saved=await api("/v1/workflows");el("workflows").textContent=JSON.stringify(saved.map(({id,name})=>({id,name})),null,2);el("saved").replaceChildren(...saved.map(w=>new Option(w.name,w.id)));el("runs").textContent=JSON.stringify(await api("/v1/runs"),null,2);}
+async function refresh(){const catalog=await api("/v1/templates");el("catalog").replaceChildren(...catalog.map((w,i)=>new Option(w.name,String(i))));el("usage").textContent=JSON.stringify(await api("/v1/usage"),null,2);const saved=await api("/v1/workflows");el("workflows").textContent=JSON.stringify(saved.map(({id,name})=>({id,name})),null,2);el("saved").replaceChildren(...saved.map(w=>new Option(w.name,w.id)));el("runs").textContent=JSON.stringify(await api("/v1/runs"),null,2);}
 function action(fn){return async()=>{try{await fn();el("status").textContent="Done";}catch(e){el("status").textContent=e.message;}};}
 el("refresh").onclick=action(refresh);
 el("save").onclick=action(async()=>{await api("/v1/workflows",{name:el("name").value,workflow:JSON.parse(el("definition").value)});await refresh();});
@@ -24,3 +24,5 @@ el("apply").onclick=()=>{const n=nodes.find(v=>v.id===selected);if(!n)return;try
 el("remove").onclick=()=>{nodes=nodes.filter(n=>n.id!==selected);for(const n of nodes)n.dependsOn=(n.dependsOn??[]).filter(d=>d!==selected);selected=null;render();};render();
 
 el("load").onclick=action(async()=>{const saved=await api("/v1/workflows");const w=saved.find(w=>w.id===el("saved").value);if(!w)throw Error("Select a workflow");if(!confirm("Replace current draft?"))return;nodes=w.workflow.nodes.map((n,i)=>({...n,x:Number.isFinite(n.x)?n.x:30+(i%5)*170,y:Number.isFinite(n.y)?n.y:30+Math.floor(i/5)*80}));selected=null;el("name").value=w.name;render();});
+
+el("useTemplate").onclick=action(async()=>{const catalog=await api("/v1/templates");const w=catalog[Number(el("catalog").value)];if(!w)throw Error("Select a template");if(!confirm("Replace current draft?"))return;nodes=structuredClone(w.workflow.nodes);selected=null;el("name").value=w.name;render();});
