@@ -1,12 +1,14 @@
+import {createSeal} from "./seal.mjs";
 import {mkdirSync,readFileSync,writeFileSync,renameSync} from "node:fs";
 import {join} from "node:path";
 import {randomUUID} from "node:crypto";
-export function createStore(dir){
+export function createStore(dir,key=process.env.OPENAGENT_STORAGE_KEY){
+ const seal=key?createSeal(key):null;
  mkdirSync(dir,{recursive:true,mode:0o700});
  const path=join(dir,"state.json");
  let state={workflows:[],runs:[]};
- try{state=JSON.parse(readFileSync(path,"utf8"));}catch(e){if(e.code!=="ENOENT")throw e;}
- function save(next){const tmp=path+"."+randomUUID();writeFileSync(tmp,JSON.stringify(next),{mode:0o600,flag:"wx"});renameSync(tmp,path);state=next;}
+ try{state=seal?seal.decode(readFileSync(path,"utf8")):JSON.parse(readFileSync(path,"utf8"));if(state.version===1)throw Error("Encrypted state requires storage key");}catch(e){if(e.code!=="ENOENT")throw e;}
+ function save(next){const tmp=path+"."+randomUUID();writeFileSync(tmp,seal?seal.encode(next):JSON.stringify(next),{mode:0o600,flag:"wx"});renameSync(tmp,path);state=next;}
  return {
  listApprovals:()=>structuredClone((state.approvals??[]).map(({id,createdAt,result})=>({id,createdAt,node:result.approvalNode,outputs:result.outputs}))),
  addApproval(workflow,input,result){const pending=state.approvals??[];if(pending.length>=20)throw Error("Approval queue full");const item={id:randomUUID(),createdAt:new Date().toISOString(),workflow,input,result};if(Buffer.byteLength(JSON.stringify(item))>1048576)throw Error("Checkpoint too large");save({...state,approvals:[...pending,item]});return item.id;},
