@@ -1,0 +1,182 @@
+[
+  {
+    "name": "recruitment",
+    "workflow": {
+      "nodes": [
+        {
+          "id": "input",
+          "type": "input",
+          "x": 30,
+          "y": 100
+        },
+        {
+          "id": "draft",
+          "type": "ai",
+          "dependsOn": [
+            "input"
+          ],
+          "config": {
+            "provider": "openai",
+            "model": "YOUR_MODEL",
+            "prompt": "Draft interview questions from supplied job criteria; do not rank candidates or infer sensitive traits."
+          },
+          "x": 240,
+          "y": 100
+        },
+        {
+          "id": "review",
+          "type": "approval",
+          "dependsOn": [
+            "draft"
+          ],
+          "x": 450,
+          "y": 100
+        }
+      ]
+    }
+  },
+  {
+    "name": "lead-research",
+    "workflow": {
+      "nodes": [
+        {
+          "id": "input",
+          "type": "input",
+          "x": 30,
+          "y": 100
+        },
+        {
+          "id": "draft",
+          "type": "ai",
+          "dependsOn": [
+            "input"
+          ],
+          "config": {
+            "provider": "openai",
+            "model": "YOUR_MODEL",
+            "prompt": "Summarize supplied public business information; flag missing evidence; draft outreach for review."
+          },
+          "x": 240,
+          "y": 100
+        },
+        {
+          "id": "review",
+          "type": "approval",
+          "dependsOn": [
+            "draft"
+          ],
+          "x": 450,
+          "y": 100
+        }
+      ]
+    }
+  },
+  {
+    "name": "content",
+    "workflow": {
+      "nodes": [
+        {
+          "id": "input",
+          "type": "input",
+          "x": 30,
+          "y": 100
+        },
+        {
+          "id": "draft",
+          "type": "ai",
+          "dependsOn": [
+            "input"
+          ],
+          "config": {
+            "provider": "openai",
+            "model": "YOUR_MODEL",
+            "prompt": "Draft useful content from supplied brief; flag unsupported claims."
+          },
+          "x": 240,
+          "y": 100
+        },
+        {
+          "id": "review",
+          "type": "approval",
+          "dependsOn": [
+            "draft"
+          ],
+          "x": 450,
+          "y": 100
+        }
+      ]
+    }
+  },
+  {
+    "name": "support",
+    "workflow": {
+      "nodes": [
+        {
+          "id": "input",
+          "type": "input",
+          "x": 30,
+          "y": 100
+        },
+        {
+          "id": "draft",
+          "type": "ai",
+          "dependsOn": [
+            "input"
+          ],
+          "config": {
+            "provider": "openai",
+            "model": "YOUR_MODEL",
+            "prompt": "Draft a customer support response using supplied policy; escalate uncertainty."
+          },
+          "x": 240,
+          "y": 100
+        },
+        {
+          "id": "review",
+          "type": "approval",
+          "dependsOn": [
+            "draft"
+          ],
+          "x": 450,
+          "y": 100
+        }
+      ]
+    }
+  },
+  {
+    "name": "website-audit",
+    "workflow": {
+      "nodes": [
+        {
+          "id": "input",
+          "type": "input",
+          "x": 30,
+          "y": 100
+        },
+        {
+          "id": "draft",
+          "type": "ai",
+          "dependsOn": [
+            "input"
+          ],
+          "config": {
+            "provider": "openai",
+            "model": "YOUR_MODEL",
+            "prompt": "Analyze supplied website observations and recommend improvements; do not claim to have browsed."
+          },
+          "x": 240,
+          "y": 100
+        },
+        {
+          "id": "review",
+          "type": "approval",
+          "dependsOn": [
+            "draft"
+          ],
+          "x": 450,
+          "y": 100
+        }
+      ]
+    }
+  }
+]
