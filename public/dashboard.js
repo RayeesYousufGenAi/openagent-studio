@@ -1,7 +1,8 @@
 const el=id=>document.getElementById(id);
 async function api(path,body){const r=await fetch(path,{method:body===undefined?"GET":"POST",headers:{authorization:"Bearer "+el("token").value,"content-type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});if(!r.ok)throw Error("Request failed: "+r.status);return r.json();}
-async function refresh(){await refreshApprovals();await refreshSchedules();const catalog=await api("/v1/templates");el("catalog").replaceChildren(...catalog.map((w,i)=>new Option(w.name,String(i))));el("usage").textContent=JSON.stringify(await api("/v1/usage"),null,2);const saved=await api("/v1/workflows");el("workflows").textContent=JSON.stringify(saved.map(({id,name})=>({id,name})),null,2);el("saved").replaceChildren(...saved.map(w=>new Option(w.name,w.id)));const runs=await api("/v1/runs");el("runs").textContent=JSON.stringify(runs,null,2);el("metricWorkflows").textContent=saved.length;el("metricRuns").textContent=runs.length;}
-function action(fn){return async()=>{try{await fn();el("status").textContent="Done";}catch(e){el("status").textContent=e.message;}};}
+async function refresh(){await refreshApprovals();await refreshSchedules();const catalog=await api("/v1/templates");el("catalog").replaceChildren(...catalog.map((w,i)=>new Option(w.name,String(i))));const usage=await api("/v1/usage");el("usage").textContent=JSON.stringify(usage,null,2);renderUsage(usage);const saved=await api("/v1/workflows");el("workflows").textContent=JSON.stringify(saved.map(({id,name})=>({id,name})),null,2);savedCache=saved;filterWorkflows();const runs=await api("/v1/runs");el("runs").textContent=JSON.stringify(runs,null,2);el("metricWorkflows").textContent=saved.length;el("metricRuns").textContent=runs.length;}
+let busy=false;
+function action(fn){return async(event)=>{if(busy)return;busy=true;const button=event?.currentTarget;const wasDisabled=button?.disabled;if(button)button.disabled=true;el("status").textContent="Working…";el("status").setAttribute("aria-busy","true");try{await fn();el("status").textContent="Done";}catch(e){el("status").textContent=e.message;}finally{busy=false;if(button)button.disabled=wasDisabled;el("status").setAttribute("aria-busy","false");}};}
 el("refresh").onclick=action(refresh);
 el("save").onclick=action(async()=>{await api("/v1/workflows",{name:el("name").value,workflow:JSON.parse(el("definition").value)});await refresh();});
 el("run").onclick=action(async()=>{const result=await api("/v1/run",{workflow:JSON.parse(el("definition").value)});await refresh();if(result.status==="paused")return;if(result.status!=="completed")throw Error("Execution failed at "+result.failedNode);});
@@ -13,7 +14,7 @@ function restore(value){const s=JSON.parse(value);nodes=s.nodes;selected=s.selec
 
 const graph=el("graph"),edges=el("edges");
 function render(){
- const current=snapshot();if(lastSnapshot!==null&&current!==lastSnapshot){undoStack.push(lastSnapshot);if(undoStack.length>100)undoStack.shift();redoStack=[];}lastSnapshot=current;
+ const current=snapshot();if(lastSnapshot!==null&&JSON.stringify(JSON.parse(current).nodes)!==JSON.stringify(JSON.parse(lastSnapshot).nodes)){undoStack.push(lastSnapshot);if(undoStack.length>100)undoStack.shift();redoStack=[];}lastSnapshot=current;
 
  el("definition").value=JSON.stringify({nodes},null,2);
  graph.querySelectorAll(".node").forEach(n=>n.remove());edges.replaceChildren();
@@ -61,3 +62,10 @@ let touch=null;graph.addEventListener("pointerdown",e=>{const b=e.target.closest
 graph.addEventListener("pointermove",e=>{if(!touch)return;const t=touch;t.n.x=Math.max(0,Math.min(870,t.nx+(e.clientX-t.x)/zoom));t.n.y=Math.max(0,Math.min(645,t.ny+(e.clientY-t.y)/zoom));t.b.style.left=t.n.x+"px";t.b.style.top=t.n.y+"px";});
 for(const event of ["pointerup","pointercancel"])graph.addEventListener(event,()=>{if(touch){selected=touch.n.id;touch=null;render();}});
 const touchStyle=document.createElement("style");touchStyle.textContent=".node{touch-action:none}";document.head.append(touchStyle);
+
+let savedCache=[];
+const search=document.createElement("input");search.id="workflowSearch";search.type="search";search.placeholder="Search saved workflows";search.setAttribute("aria-label","Search saved workflows");el("saved").before(search);
+function filterWorkflows(){const q=search.value.trim().toLowerCase(),previous=el("saved").value;const matches=savedCache.filter(w=>w.name.toLowerCase().includes(q));el("saved").replaceChildren(...matches.map(w=>new Option(w.name,w.id)));if(matches.some(w=>w.id===previous))el("saved").value=previous;el("load").disabled=!matches.length;}
+search.addEventListener("input",filterWorkflows);
+const usageSummary=document.createElement("div");usageSummary.id="usageSummary";el("usage").before(usageSummary);
+function renderUsage(usage){usageSummary.replaceChildren();const caption=document.createElement("p");caption.textContent="Retained runs: "+usage.runs;usageSummary.append(caption);const entries=Object.entries(usage.providers??{});if(!entries.length){const p=document.createElement("p");p.textContent="No recorded AI usage yet.";usageSummary.append(p);}for(const [provider,u] of entries){const row=document.createElement("p");row.textContent=provider+" · "+u.calls+" calls · "+u.inputTokens+" input / "+u.outputTokens+" output tokens · "+u.unknown+" unknown token fields";const bar=document.createElement("meter");bar.min=0;bar.max=Math.max(1,...entries.map(([,v])=>v.calls));bar.value=u.calls;bar.setAttribute("aria-label",provider+" recorded calls");row.append(document.createElement("br"),bar);usageSummary.append(row);}}
