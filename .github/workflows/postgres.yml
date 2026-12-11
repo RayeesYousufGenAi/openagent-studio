@@ -28,6 +28,10 @@ jobs:
           node-version: '22'
       - run: npm install --ignore-scripts
       - run: node --test --test-concurrency=1 test/saas-postgres.test.mjs test/saas-http.test.mjs test/saas-teams.test.mjs test/saas-execution.test.mjs test/saas-jobs.test.mjs test/saas-approvals.test.mjs test/saas-security.test.mjs
+      - run: node --input-type=module -e 'import {connectDatabase} from "./src/saas/db.mjs"; const p=await connectDatabase(); await p.query("CREATE DATABASE studio_rotation"); await p.end();'
+      - run: node --test test/saas-rotation.test.mjs
+        env:
+          OPENAGENT_ROTATION_TEST_URL: postgres://studio:ci-only-password@127.0.0.1:5432/studio_rotation
       - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test e2e/saas.spec.mjs --workers=1
