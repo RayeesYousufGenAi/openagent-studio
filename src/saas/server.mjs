@@ -1,3 +1,4 @@
+import {branding,branded} from "../branding.mjs";
 import {readFile} from "node:fs/promises";
 import {createServer} from "node:http";
 import {oauthFlow} from "./oauth-flow.mjs";
@@ -14,6 +15,7 @@ export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthCon
  const send=(status,data)=>{res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'"});res.end(JSON.stringify(data));};
  const path=req.url,method=req.method;
  if(method==="GET"&&path.split("?")[0]==="/oauth/google/callback"){res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'"});return res.end('<!doctype html><html><head><title>OAuth callback</title></head><body>Returning authorization…<script src="/oauth-callback.js"></script></body></html>');}
+ if(method==="GET"&&path==="/v1/branding")return send(200,branding);
  if(method==="GET"&&path==="/health")return send(200,{status:"ok"});
  if(method==="GET"&&["/","/saas.js","/saas.css","/oauth-callback.js"].includes(path)){try{const file=path==="/"?"saas.html":path.slice(1);const data=await readFile(new URL("../../public/"+file,import.meta.url));res.writeHead(200,{"Content-Type":file.endsWith(".html")?"text/html; charset=utf-8":file.endsWith(".css")?"text/css":"text/javascript","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});return res.end(data);}catch{return send(500,{error:"Console unavailable"});}}
  const hook=method==="POST"&&/^\/v1\/webhooks\/([a-f0-9-]{36})\/([a-f0-9-]{36})$/.exec(path);
@@ -75,7 +77,7 @@ export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthCon
  }
  }catch(e){return send(e.message==="Forbidden"?403:400,{error:"Queue request denied"});}
  const match=/^\/v1\/workspaces\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/workflows$/.exec(path);
- if(match){const id=match[1];if(method==="GET")return send(200,await repo.list(userId,id));if(method==="POST"){try{return send(201,await repo.create(userId,id,body.name,body.definition));}catch(e){return send(e.message==="Forbidden"?403:400,{error:"Workflow request denied"});}}}
+ if(match){const id=match[1];if(method==="GET")return send(200,(await repo.list(userId,id)).map(branded));if(method==="POST"){try{return send(201,await repo.create(userId,id,body.name,body.definition));}catch(e){return send(e.message==="Forbidden"?403:400,{error:"Workflow request denied"});}}}
  return send(404,{error:"Not found"});
  }catch{return send(500,{error:"Request failed"});}
  });
