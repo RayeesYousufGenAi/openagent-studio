@@ -28,3 +28,12 @@ jobs:
           node-version: '22'
       - run: npm install --ignore-scripts
       - run: node --test --test-concurrency=1 test/saas-postgres.test.mjs test/saas-http.test.mjs test/saas-teams.test.mjs test/saas-execution.test.mjs test/saas-jobs.test.mjs test/saas-approvals.test.mjs test/saas-security.test.mjs
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test e2e/saas.spec.mjs --workers=1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: saas-screenshots
+          path: test-results/saas-*.png
+          if-no-files-found: warn
