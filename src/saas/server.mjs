@@ -1,8 +1,9 @@
 import {createServer} from "node:http";
+import {teams} from "./teams.mjs";
 import {accounts} from "./accounts.mjs";
 import {workspaceRepository} from "./workspaces.mjs";
 export function createSaasApi(pool,{limit=10,windowMs=60000}={}){
- const auth=accounts(pool),repo=workspaceRepository(pool),attempts=new Map();
+ const team=teams(pool),auth=accounts(pool),repo=workspaceRepository(pool),attempts=new Map();
  function allowed(ip){const now=Date.now();for(const [key,v] of attempts)if(v.until<=now)attempts.delete(key);let v=attempts.get(ip);if(!v){if(attempts.size>=10000)return false;v={count:0,until:now+windowMs};attempts.set(ip,v);}return ++v.count<=limit;}
  return createServer({requestTimeout:10000,headersTimeout:5000},async(req,res)=>{
  const send=(status,data)=>{res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'"});res.end(JSON.stringify(data));};
@@ -24,6 +25,18 @@ export function createSaasApi(pool,{limit=10,windowMs=60000}={}){
  if(method==="POST"&&path==="/v1/auth/logout"){await auth.logout(token);return send(200,{status:"revoked"});}
  if(method==="GET"&&path==="/v1/auth/session")return send(200,{userId});
  if(method==="GET"&&path==="/v1/workspaces"){const q=await pool.query("SELECT w.id,w.name,m.role FROM workspaces w JOIN memberships m ON m.workspace_id=w.id WHERE m.user_id=$1",[userId]);return send(200,q.rows);}
+ try{
+ if(method==="POST"&&path==="/v1/workspaces")return send(201,await team.create(userId,body.name));
+ if(method==="POST"&&path==="/v1/invitations/accept")return send(200,await team.accept(userId,body.token));
+ const t=/^\/v1\/workspaces\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/(rename|members|invite|membership|audit)$/.exec(path);
+ if(t){const [,id,op]=t;
+ if(method==="GET"&&op==="members")return send(200,await team.members(userId,id));
+ if(method==="GET"&&op==="audit")return send(200,await team.audit(userId,id));
+ if(method==="POST"&&op==="rename")return send(200,await team.rename(userId,id,body.name));
+ if(method==="POST"&&op==="invite")return send(201,await team.invite(userId,id,body.email,body.role));
+ if(method==="POST"&&op==="membership")return send(200,await team.change(userId,id,body.userId,body.role));
+ }
+ }catch(e){return send(e.message==="Forbidden"?403:400,{error:"Workspace request denied"});}
  const match=/^\/v1\/workspaces\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/workflows$/.exec(path);
  if(match){const id=match[1];if(method==="GET")return send(200,await repo.list(userId,id));if(method==="POST"){try{return send(201,await repo.create(userId,id,body.name,body.definition));}catch(e){return send(e.message==="Forbidden"?403:400,{error:"Workflow request denied"});}}}
  return send(404,{error:"Not found"});
