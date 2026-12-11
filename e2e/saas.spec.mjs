@@ -32,3 +32,14 @@ test("logout revokes actual bearer session",async({page,request})=>{
  const logout=page.waitForResponse(r=>r.url().endsWith("/v1/auth/logout"));await page.getByRole("button",{name:"Sign out"}).click();expect((await logout).status()).toBe(200);
  expect((await request.get(base+"/v1/auth/session",{headers})).status()).toBe(401);
 });
+
+test("owner workflow selector, execution and schedule lifecycle",async({page})=>{
+ await page.goto(base);await page.getByLabel("Email",{exact:true}).fill(randomUUID()+"@example.test");await page.getByLabel("Password",{exact:true}).fill("long-password-123");await page.getByRole("button",{name:"Register",exact:true}).click();
+ const form=name=>page.locator("form").filter({has:page.getByRole("button",{name,exact:true})});
+ await form("Create workflow").getByLabel("name",{exact:true}).fill("Selector workflow");await form("Create workflow").getByRole("button").click();
+ await expect(form("Run now").getByLabel("workflowId").locator("option")).toHaveCount(2);await form("Run now").getByLabel("workflowId").selectOption({label:"Selector workflow"});await form("Run now").getByRole("button").click();
+ await expect(page.locator("#panel-run-history pre")).toContainText("completed");
+ await page.getByRole("navigation",{name:"Workspace sections"}).getByRole("link",{name:"Schedules",exact:true}).click();
+ await form("Create schedule").getByLabel("workflowId").selectOption({label:"Selector workflow"});await form("Create schedule").getByLabel("intervalMs").fill("60000");await form("Create schedule").getByRole("button").click();await expect(page.locator("#panel-schedules pre")).toContainText("60000");
+ await form("Queue execution").getByLabel("workflowId").selectOption({label:"Selector workflow"});await form("Queue execution").getByRole("button").click();await expect(page.locator("#panel-jobs pre")).toContainText("queued");
+});
