@@ -9,7 +9,7 @@ import {jobs} from "../src/saas/jobs.mjs";
 import {execution} from "../src/saas/execution.mjs";
 import {rotateKey} from "../src/saas/rotate-key.mjs";
 test("rotate all encrypted record types and recover approved checkpoint",{skip:!process.env.OPENAGENT_ROTATION_TEST_URL},async()=>{
- const pool=await connectDatabase(process.env.OPENAGENT_ROTATION_TEST_URL),key="ab".repeat(32),next="cd".repeat(32);
+ const pool=await connectDatabase({OPENAGENT_DATABASE_URL:process.env.OPENAGENT_ROTATION_TEST_URL}),key="ab".repeat(32),next="cd".repeat(32);
  try{await migrate(pool);const u=await accounts(pool).register(randomUUID()+"@example.test","long-password-123"),w=u.workspaceId;
  const workflow=await workspaceRepository(pool).create(u.userId,w,"Gate",{nodes:[{id:"a",type:"input"},{id:"b",type:"approval",dependsOn:["a"]}]});
  const e=execution(pool,{key}),q=jobs(pool,{key,execution:e});await e.setCredential(u.userId,w,"openai","fixture");const hook=await q.webhookCreate(u.userId,w,workflow.id);
