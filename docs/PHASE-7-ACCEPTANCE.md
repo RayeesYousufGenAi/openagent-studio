@@ -20,3 +20,6 @@ Existing suite covers workflow execution, approvals and resume, encrypted state 
 - No production security review or load test. No release, deployment or Phase 8 authorization is implied.
 
 Phase 8 not started. This report records the tested revision, not a claim that every possible recovery scenario has passed.
+
+## 2026-12-11 follow-up
+CI [#74](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/48792582282) verified revision 647fdf23dc522c4d98128782696362bd4be5ea05: 26 passed, zero failed/skipped, demo passed. Atomic finalization now persists job/checkpoint removal and outcome together in one state replacement; workers execute directly without HTTP self-call. Runtime #15 was still running at review. New active crash test 0fd3a4926708d34f91f4da02503f0be051d2f1e8 kills the actual worker during a mocked provider call; browser test 2d646dd15bd911527d350f22009f7cc290dacb58 exercises cancel/retry/discard against an isolated real API. Both new tests await CI evidence. Earlier separate-write limitation is addressed for job and approval finalization, not external effects or power loss. Full acceptance remains open; Phase 8 not started.
