@@ -2,6 +2,7 @@
   "name": "openagent-studio",
   "version": "0.1.0",
   "private": true,
+  "author": "Rayees Yousuf",
   "type": "module",
   "engines": {
     "node": ">=22"
