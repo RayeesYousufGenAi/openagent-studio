@@ -12,7 +12,7 @@ export async function sandboxBilling(pool,{secret,timestamp,signature,raw,now=Da
  if(!q.rowCount){const prior=(await c.query("SELECT workspace_id,payload_hash FROM billing_events WHERE provider='sandbox' AND event_id=$1",[e.id])).rows[0];if(prior?.workspace_id!==e.workspace||prior.payload_hash!==hash)throw Error("Event conflict");await c.query("COMMIT");return {status:"duplicate"};}
  const order=await c.query("INSERT INTO sandbox_subscription_sequences(workspace_id,sequence) VALUES ($1,$2) ON CONFLICT(workspace_id) DO UPDATE SET sequence=excluded.sequence WHERE sandbox_subscription_sequences.sequence<excluded.sequence RETURNING sequence",[e.workspace,e.sequence]);
  if(!order.rowCount){await c.query("COMMIT");return {status:"stale"};}
- await c.query("INSERT INTO workspace_subscriptions(workspace_id,plan,status) VALUES ($1,$2,$3) ON CONFLICT(workspace_id) DO UPDATE SET plan=excluded.plan,status=excluded.status,updated_at=now()",[e.workspace,e.plan,e.status]);
+ await c.query("INSERT INTO sandbox_subscriptions(workspace_id,plan,status) VALUES ($1,$2,$3) ON CONFLICT(workspace_id) DO UPDATE SET plan=excluded.plan,status=excluded.status,updated_at=now()",[e.workspace,e.plan,e.status]);
  await c.query("COMMIT");return {status:"applied"};
  }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
 }
