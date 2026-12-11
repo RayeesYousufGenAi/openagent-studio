@@ -1,3 +1,4 @@
+import {billingSummary} from "./entitlements.mjs";
 import {branding,branded} from "../branding.mjs";
 import {readFile} from "node:fs/promises";
 import {createServer} from "node:http";
@@ -51,12 +52,13 @@ export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthCon
  try{
  const o=/^\/v1\/workspaces\/([a-f0-9-]{36})\/oauth\/(begin|finish)$/.exec(path);
  if(o&&method==="POST"){const context={user:userId,session:token,workspace:o[1],provider:body.provider,state:body.state};return send(200,o[2]==="begin"?await oauth.begin(context):await oauth.finish(context,body.code));}
- const e=/^\/v1\/workspaces\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/(credentials|credentials\/delete|runs|usage|run)$/.exec(path);
+ const e=/^\/v1\/workspaces\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/(credentials|credentials\/delete|runs|usage|billing|run)$/.exec(path);
  if(e){const [,id,op]=e;
  if(method==="POST"&&op==="credentials/delete")return send(200,await exec.deleteCredential(userId,id,body.provider));
  if(method==="GET"&&op==="credentials")return send(200,await exec.credentials(userId,id));
  if(method==="POST"&&op==="credentials")return send(200,await exec.setCredential(userId,id,body.provider,body.secret));
  if(method==="GET"&&op==="runs")return send(200,await exec.runs(userId,id));
+ if(method==="GET"&&op==="billing")return send(200,await billingSummary(pool,userId,id));
  if(method==="GET"&&op==="usage")return send(200,await exec.usage(userId,id));
  if(method==="POST"&&op==="run")return send(200,await exec.run(userId,id,body.workflowId,body.input));
  }
