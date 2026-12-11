@@ -7,7 +7,7 @@ import {teams} from "./teams.mjs";
 import {accounts} from "./accounts.mjs";
 import {workspaceRepository} from "./workspaces.mjs";
 export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthConfig}={}){
- const exec=execution(pool,{key,fetcher}),queue=jobs(pool,{key,execution:exec}),team=teams(pool),auth=accounts(pool),repo=workspaceRepository(pool),attempts=new Map();
+ const exec=execution(pool,{key,fetcher,oauthConfig}),queue=jobs(pool,{key,execution:exec}),team=teams(pool),auth=accounts(pool),repo=workspaceRepository(pool),attempts=new Map();
  const oauth=oauthFlow(pool,{key,execution:exec,auth,config:oauthConfig,fetcher});
  function allowed(ip){const now=Date.now();for(const [key,v] of attempts)if(v.until<=now)attempts.delete(key);let v=attempts.get(ip);if(!v){if(attempts.size>=10000)return false;v={count:0,until:now+windowMs};attempts.set(ip,v);}return ++v.count<=limit;}
  return createServer({requestTimeout:10000,headersTimeout:5000},async(req,res)=>{
