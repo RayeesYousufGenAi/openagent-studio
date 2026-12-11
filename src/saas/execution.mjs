@@ -1,4 +1,4 @@
-import {writeIntent} from "./approved-write.mjs";
+import {writeIntent,loadWriteApproval,executeApprovedWrite} from "./approved-write.mjs";
 import {reserveRun} from "./entitlements.mjs";
 import {randomUUID,createHmac} from "node:crypto";
 import {createSeal} from "../seal.mjs";
@@ -10,7 +10,7 @@ import {runWorkflow,builtinHandlers} from "../engine.mjs";
 import {summarizeUsage} from "../usage.mjs";
 const keys={openai:"OPENAI_API_KEY",deepseek:"DEEPSEEK_API_KEY",anthropic:"ANTHROPIC_API_KEY",gemini:"GEMINI_API_KEY",github:"GITHUB_TOKEN",google:"GOOGLE_TOKEN",shopify:"SHOPIFY_CREDENTIAL"};
 const deny=()=>{throw Error("Forbidden");};
-export function execution(pool,{key,fetcher=fetch,oauthConfig}={}){
+export function execution(pool,{key,fetcher=fetch,oauthConfig,simulateWrites=false}={}){
  if(key!==undefined)createSeal(key);
  function seal(id,provider){if(!key)throw Error("Credential storage disabled");return createSeal(createHmac("sha256",Buffer.from(key,"hex")).update(id+":"+provider).digest("hex"));}
  async function tx(fn){const c=await pool.connect();try{await c.query("BEGIN");const result=await fn(c);await c.query("COMMIT");return result;}catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}}
@@ -38,7 +38,7 @@ export function execution(pool,{key,fetcher=fetch,oauthConfig}={}){
  if(!resumeId)await reserveRun(c,id);
  await c.query("INSERT INTO workspace_runs(workspace_id,id,workflow_id,actor_id,status,job_id,lease_until) VALUES ($1,$2,$3,$4,'running',$5,now()+interval '10 minutes')",[id,runId,workflowId,user,jobId]);return {workflow:w.definition,env,checkpoint,priorUsage};});
  const usage=[...prepared.priorUsage];let status="failed",saved=null,intent=null;
- try{const ai=createAI({env:{...prepared.env,OPENAGENT_MAX_AI_CALLS:String(Math.max(0,5-usage.length))},fetcher});const result=await runWorkflow(prepared.workflow,input,{...builtinHandlers,integration:createIntegrations({credentials:{github:prepared.env.GITHUB_TOKEN,google:prepared.env.GOOGLE_TOKEN,shopify:prepared.env.SHOPIFY_CREDENTIAL},fetcher}),ai:async args=>{const out=await ai(args);usage.push({provider:out.provider,model:out.model,...out.usage});return out;}},prepared.checkpoint);status=result.status==="completed"?"completed":result.status==="paused"?"paused":"failed";if(status==="paused"){const target=prepared.workflow.nodes.find(n=>n.type==="integration"&&n.config?.operation==="github.issue.create"&&n.config.approvalId===result.approvalNode);if(target)intent=writeIntent(prepared.workflow,target.id);saved=seal(id,"checkpoint:"+runId).encode(result);if(Buffer.byteLength(saved)>1048576)throw Error("Checkpoint too large");}}catch{status="failed";saved=null;}
+ try{const ai=createAI({env:{...prepared.env,OPENAGENT_MAX_AI_CALLS:String(Math.max(0,5-usage.length))},fetcher});const result=await runWorkflow(prepared.workflow,input,{...builtinHandlers,integration:async args=>{if((args.config.operation??"read")==="read")return createIntegrations({credentials:{github:prepared.env.GITHUB_TOKEN,google:prepared.env.GOOGLE_TOKEN,shopify:prepared.env.SHOPIFY_CREDENTIAL},fetcher})(args);if(simulateWrites!==true||!jobId||!resumeId)throw Error("Write execution unavailable");const approval=await loadWriteApproval(pool,{workspace:id,job:jobId,resumeId,nodeId:args.nodeId,claimToken});return executeApprovedWrite(pool,{workspace:id,job:jobId,workflow:prepared.workflow,nodeId:args.nodeId,approval,adapter:async payload=>({simulated:true,repository:payload.repository,title:payload.title})});},ai:async args=>{const out=await ai(args);usage.push({provider:out.provider,model:out.model,...out.usage});return out;}},prepared.checkpoint);status=result.status==="completed"?"completed":result.status==="paused"?"paused":"failed";if(status==="paused"){const target=prepared.workflow.nodes.find(n=>n.type==="integration"&&n.config?.operation==="github.issue.create"&&n.config.approvalId===result.approvalNode);if(target)intent=writeIntent(prepared.workflow,target.id);saved=seal(id,"checkpoint:"+runId).encode(result);if(Buffer.byteLength(saved)>1048576)throw Error("Checkpoint too large");}}catch{status="failed";saved=null;}
  await tx(async c=>{
  await c.query("SELECT id FROM workspaces WHERE id=$1 FOR UPDATE",[id]);
  if(jobId){const j=await c.query("UPDATE workspace_jobs SET status=$3 WHERE workspace_id=$1 AND id=$2 AND status='running' AND lease_until>now() AND claim_token=$4 RETURNING id",[id,jobId,status,claimToken]);if(!j.rowCount)throw Error("Job lease lost");}
