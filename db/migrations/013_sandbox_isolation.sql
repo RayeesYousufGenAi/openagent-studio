@@ -1,0 +1,1 @@
+CREATE TABLE sandbox_subscriptions (workspace_id uuid PRIMARY KEY REFERENCES workspaces(id) ON DELETE RESTRICT, plan text NOT NULL CHECK(plan IN ('free','pro','enterprise')), status text NOT NULL CHECK(status IN ('active','inactive','past_due','cancelled')), updated_at timestamptz NOT NULL DEFAULT now());
