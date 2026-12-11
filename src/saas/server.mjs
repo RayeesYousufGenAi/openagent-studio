@@ -1,0 +1,32 @@
+import {createServer} from "node:http";
+import {accounts} from "./accounts.mjs";
+import {workspaceRepository} from "./workspaces.mjs";
+export function createSaasApi(pool,{limit=10,windowMs=60000}={}){
+ const auth=accounts(pool),repo=workspaceRepository(pool),attempts=new Map();
+ function allowed(ip){const now=Date.now();for(const [key,v] of attempts)if(v.until<=now)attempts.delete(key);let v=attempts.get(ip);if(!v){if(attempts.size>=10000)return false;v={count:0,until:now+windowMs};attempts.set(ip,v);}return ++v.count<=limit;}
+ return createServer({requestTimeout:10000,headersTimeout:5000},async(req,res)=>{
+ const send=(status,data)=>{res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'"});res.end(JSON.stringify(data));};
+ const path=req.url,method=req.method;
+ if(method==="GET"&&path==="/health")return send(200,{status:"ok"});
+ const entry=method==="POST"&&["/v1/auth/register","/v1/auth/login"].includes(path);
+ if(entry&&!allowed(req.socket.remoteAddress??"unknown"))return send(429,{error:"Too many attempts"});
+ try{
+ const token=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization??"")?.[1];
+ const userId=entry?null:await auth.validate(token);
+ if(!entry&&!userId)return send(401,{error:"Unauthorized"});
+ let body={};
+ if(method==="POST"){
+ if(req.headers["content-type"]?.split(";")[0]!=="application/json")return send(415,{error:"JSON required"});
+ const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>65536){send(413,{error:"Body too large"});return;}chunks.push(chunk);}
+ try{body=JSON.parse(Buffer.concat(chunks).toString("utf8"));if(!body||typeof body!=="object"||Array.isArray(body))throw Error();}catch{return send(400,{error:"Invalid JSON"});}
+ }
+ if(entry){try{const result=path.endsWith("/register")?await auth.register(body.email,body.password):await auth.login(body.email,body.password);return send(path.endsWith("/register")?201:200,result);}catch{return send(400,{error:"Account request failed"});}}
+ if(method==="POST"&&path==="/v1/auth/logout"){await auth.logout(token);return send(200,{status:"revoked"});}
+ if(method==="GET"&&path==="/v1/auth/session")return send(200,{userId});
+ if(method==="GET"&&path==="/v1/workspaces"){const q=await pool.query("SELECT w.id,w.name,m.role FROM workspaces w JOIN memberships m ON m.workspace_id=w.id WHERE m.user_id=$1",[userId]);return send(200,q.rows);}
+ const match=/^\/v1\/workspaces\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/workflows$/.exec(path);
+ if(match){const id=match[1];if(method==="GET")return send(200,await repo.list(userId,id));if(method==="POST"){try{return send(201,await repo.create(userId,id,body.name,body.definition));}catch(e){return send(e.message==="Forbidden"?403:400,{error:"Workflow request denied"});}}}
+ return send(404,{error:"Not found"});
+ }catch{return send(500,{error:"Request failed"});}
+ });
+}
