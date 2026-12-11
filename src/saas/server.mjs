@@ -1,12 +1,14 @@
 import {readFile} from "node:fs/promises";
 import {createServer} from "node:http";
+import {oauthFlow} from "./oauth-flow.mjs";
 import {jobs} from "./jobs.mjs";
 import {execution} from "./execution.mjs";
 import {teams} from "./teams.mjs";
 import {accounts} from "./accounts.mjs";
 import {workspaceRepository} from "./workspaces.mjs";
-export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher}={}){
+export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthConfig}={}){
  const exec=execution(pool,{key,fetcher}),queue=jobs(pool,{key,execution:exec}),team=teams(pool),auth=accounts(pool),repo=workspaceRepository(pool),attempts=new Map();
+ const oauth=oauthFlow(pool,{key,execution:exec,auth,config:oauthConfig,fetcher});
  function allowed(ip){const now=Date.now();for(const [key,v] of attempts)if(v.until<=now)attempts.delete(key);let v=attempts.get(ip);if(!v){if(attempts.size>=10000)return false;v={count:0,until:now+windowMs};attempts.set(ip,v);}return ++v.count<=limit;}
  return createServer({requestTimeout:10000,headersTimeout:5000},async(req,res)=>{
  const send=(status,data)=>{res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'"});res.end(JSON.stringify(data));};
@@ -44,6 +46,8 @@ export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher}={}){
  }
  }catch(e){return send(e.message==="Forbidden"?403:400,{error:"Workspace request denied"});}
  try{
+ const o=/^\/v1\/workspaces\/([a-f0-9-]{36})\/oauth\/(begin|finish)$/.exec(path);
+ if(o&&method==="POST"){const context={user:userId,session:token,workspace:o[1],provider:body.provider,state:body.state};return send(200,o[2]==="begin"?await oauth.begin(context):await oauth.finish(context,body.code));}
  const e=/^\/v1\/workspaces\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/(credentials|credentials\/delete|runs|usage|run)$/.exec(path);
  if(e){const [,id,op]=e;
  if(method==="POST"&&op==="credentials/delete")return send(200,await exec.deleteCredential(userId,id,body.provider));
