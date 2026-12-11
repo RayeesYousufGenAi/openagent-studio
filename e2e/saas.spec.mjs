@@ -111,3 +111,16 @@ test("restricted account can verify and enter workspace",async({page})=>{
  await expect(page.getByRole("heading",{name:"Workflows",exact:true})).toBeVisible();
  }finally{await new Promise(resolve=>restricted.close(resolve));}
 });
+
+for(const width of [390,1440])test("beta website and legal navigation "+width,async({page})=>{
+ await page.setViewportSize({width,height:900});
+ await page.goto(base+"/beta");
+ await expect(page.getByRole("heading",{level:1})).toContainText("Build AI workflows");
+ await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content","noindex,nofollow");
+ for(const [label,path] of [["Privacy draft","/privacy"],["Terms draft","/terms"],["Guide","/guide"]]){
+ await page.goto(base+"/beta");await page.getByRole("link",{name:label,exact:true}).click();await expect(page).toHaveURL(base+path);await expect(page.getByRole("heading",{level:1})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ }
+ await page.goto(base+"/beta");expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.screenshot({path:"artifacts/beta-"+width+".png",fullPage:true});
+});
