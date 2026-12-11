@@ -42,8 +42,9 @@ export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher}={}){
  }
  }catch(e){return send(e.message==="Forbidden"?403:400,{error:"Workspace request denied"});}
  try{
- const e=/^\/v1\/workspaces\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/(credentials|runs|usage|run)$/.exec(path);
+ const e=/^\/v1\/workspaces\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/(credentials|credentials\/delete|runs|usage|run)$/.exec(path);
  if(e){const [,id,op]=e;
+ if(method==="POST"&&op==="credentials/delete")return send(200,await exec.deleteCredential(userId,id,body.provider));
  if(method==="GET"&&op==="credentials")return send(200,await exec.credentials(userId,id));
  if(method==="POST"&&op==="credentials")return send(200,await exec.setCredential(userId,id,body.provider,body.secret));
  if(method==="GET"&&op==="runs")return send(200,await exec.runs(userId,id));
@@ -52,10 +53,11 @@ export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher}={}){
  }
  }catch(e){return send(e.message==="Forbidden"?403:400,{error:"Execution request denied"});}
  try{
- const j=/^\/v1\/workspaces\/([a-f0-9-]{36})\/(jobs|approvals|webhooks|jobs\/resolve|schedules|schedules\/remove)$/.exec(path);
+ const j=/^\/v1\/workspaces\/([a-f0-9-]{36})\/(jobs|approvals|webhooks|webhooks\/manage|jobs\/resolve|schedules|schedules\/remove)$/.exec(path);
  if(j){const [,id,op]=j;
  if(method==="GET"&&op==="approvals")return send(200,await queue.approvals(userId,id));
  if(method==="POST"&&op==="approvals")return send(200,await queue.decide(userId,id,body.id,body.decision));
+ if(method==="POST"&&op==="webhooks/manage")return send(200,await queue.webhookManage(userId,id,body.id,body.decision));
  if(method==="POST"&&op==="webhooks")return send(201,await queue.webhookCreate(userId,id,body.workflowId));
  if(method==="POST"&&op==="jobs/resolve")return send(200,await queue.resolve(userId,id,body.id,body.decision,body.confirm));
  if(method==="GET"&&op==="jobs")return send(200,await queue.list(userId,id));
