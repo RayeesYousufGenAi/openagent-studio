@@ -1,0 +1,42 @@
+name: Backup restore validation
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: studio
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: studio_test
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U studio -d studio_test" --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      OPENAGENT_DATABASE_URL: postgres://studio:ci-only-password@localhost:5432/studio_test
+      PGPASSWORD: ci-only-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts
+      - run: node --input-type=module -e 'import {connectDatabase} from "./src/saas/db.mjs"; import {migrate} from "./src/saas/migrate.mjs"; const p=await connectDatabase(); await migrate(p); await p.query("INSERT INTO workspaces(id,name) VALUES (gen_random_uuid(), $1)",["backup-fixture"]); await p.end();'
+      - name: Encrypted backup and restore
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          openssl rand -hex 32 > "$tmp/key"
+          pg_dump -h localhost -U studio -Fc studio_test | gpg --batch --yes --pinentry-mode loopback --passphrase-file "$tmp/key" --symmetric --cipher-algo AES256 --output "$tmp/backup.gpg"
+          createdb -h localhost -U studio studio_restore
+          gpg --batch --pinentry-mode loopback --passphrase-file "$tmp/key" --decrypt "$tmp/backup.gpg" | pg_restore -h localhost -U studio --exit-on-error -d studio_restore
+          test "$(psql -h localhost -U studio -d studio_restore -Atc "SELECT count(*) FROM workspaces WHERE name='backup-fixture'")" = 1
+          pg_dump -h localhost -U studio --schema-only --no-owner --no-privileges studio_test | sed '/^\\restrict /d; /^\\unrestrict /d' > "$tmp/source.sql"
+          pg_dump -h localhost -U studio --schema-only --no-owner --no-privileges studio_restore | sed '/^\\restrict /d; /^\\unrestrict /d' > "$tmp/restore.sql"
+          diff -u "$tmp/source.sql" "$tmp/restore.sql"
