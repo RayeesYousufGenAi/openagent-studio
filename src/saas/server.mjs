@@ -11,7 +11,7 @@ import {execution} from "./execution.mjs";
 import {teams} from "./teams.mjs";
 import {accounts} from "./accounts.mjs";
 import {workspaceRepository} from "./workspaces.mjs";
-export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthConfig,deliverEmail,sandboxBillingSecret,requireVerifiedEmail=false}={}){
+export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthConfig,deliverEmail,sandboxBillingSecret,requireVerifiedEmail=false,logger=()=>{}}={}){
  const exec=execution(pool,{key,fetcher,oauthConfig}),queue=jobs(pool,{key,execution:exec}),team=teams(pool),auth=accounts(pool),repo=workspaceRepository(pool);
  if(requireVerifiedEmail&&typeof deliverEmail!=="function")throw Error("Verified email enforcement requires delivery configuration");
  const challenges=accountChallenges(pool,{deliver:deliverEmail});
@@ -19,10 +19,12 @@ export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthCon
 
  return createServer({requestTimeout:10000,headersTimeout:5000},async(req,res)=>{
  const send=(status,data)=>{res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'"});res.end(JSON.stringify(data));};
- const path=req.url,method=req.method;
+ const path=req.url,method=req.method,start=Date.now();
+ res.once('finish',()=>{try{logger({event:'http_request',method:['GET','POST'].includes(method)?method:'OTHER',status:res.statusCode,durationMs:Date.now()-start});}catch{}});
  if(method==="GET"&&path.split("?")[0]==="/oauth/google/callback"){res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'"});return res.end('<!doctype html><html><head><title>OAuth callback</title></head><body>Returning authorization…<script src="/oauth-callback.js"></script></body></html>');}
  if(method==="GET"&&path==="/v1/branding")return send(200,branding);
  if(method==="GET"&&path==="/health")return send(200,{status:"ok"});
+ if(method==="GET"&&path==="/ready"){try{await pool.query("SELECT 1");return send(200,{status:"ready"});}catch{return send(503,{status:"unavailable"});}}
  if(method==="GET"&&["/","/saas.js","/saas.css","/oauth-callback.js"].includes(path)){try{const file=path==="/"?"saas.html":path.slice(1);const data=await readFile(new URL("../../public/"+file,import.meta.url));res.writeHead(200,{"Content-Type":file.endsWith(".html")?"text/html; charset=utf-8":file.endsWith(".css")?"text/css":"text/javascript","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});return res.end(data);}catch{return send(500,{error:"Console unavailable"});}}
  const hook=method==="POST"&&/^\/v1\/webhooks\/([a-f0-9-]{36})\/([a-f0-9-]{36})$/.exec(path);
  const billing=method==="POST"&&path==="/v1/billing/sandbox/webhook";
