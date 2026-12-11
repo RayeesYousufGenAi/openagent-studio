@@ -4,8 +4,8 @@ import {connectDatabase} from "../src/saas/db.mjs";
 import {migrate} from "../src/saas/migrate.mjs";
 import {createSaasApi} from "../src/saas/server.mjs";
 import {once} from "node:events";
-let pool,server,base;
-test.beforeAll(async()=>{pool=await connectDatabase();await migrate(pool);server=createSaasApi(pool,{key:"ab".repeat(32),limit:100});server.listen(0,"127.0.0.1");await once(server,"listening");base="http://127.0.0.1:"+server.address().port;});
+let pool,server,base;const mockMail=[];
+test.beforeAll(async()=>{pool=await connectDatabase();await migrate(pool);await pool.query("DELETE FROM shared_rate_limits");server=createSaasApi(pool,{key:"ab".repeat(32),limit:1000,deliverEmail:async message=>mockMail.push(message)});server.listen(0,"127.0.0.1");await once(server,"listening");base="http://127.0.0.1:"+server.address().port;});
 test.afterAll(async()=>{if(server)await new Promise(r=>server.close(r));if(pool)await pool.end();});
 for(const viewport of [{width:1440,height:900},{width:390,height:844}])test("workspace console "+viewport.width,async({page})=>{
  await page.setViewportSize(viewport);await page.goto(base);const email=randomUUID()+"@example.test";await page.locator("#login").getByLabel("Email",{exact:true}).fill(email);await page.locator("#login").getByLabel("Password",{exact:true}).fill("long-password-123");await page.getByRole("button",{name:"Register",exact:true}).click();await expect(page.getByRole("heading",{name:"Workflows",exact:true})).toBeVisible();
@@ -76,3 +76,19 @@ test("OAuth callback strips authorization query and relays to opener",async({pag
 });
 
 test("account recovery forms are accessible and submit safely",async({page})=>{await page.goto(base);await page.getByText("Verify email or recover password",{exact:true}).click();const form=page.locator('[data-challenge="reset/request"]');await form.getByLabel("Email",{exact:true}).fill("unknown@example.test");await page.route("**/v1/auth/reset/request",route=>route.fulfill({status:202,contentType:"application/json",body:'{"status":"accepted"}'}));await form.getByRole("button",{name:"Request password reset"}).click();await expect(page.locator("#status")).toContainText("If eligible");await expect(form.getByLabel("Email",{exact:true})).toHaveValue("");});
+
+test("real browser verification and recovery with mocked email",async({page,request})=>{
+ const email=randomUUID()+"@example.test",password="original-password-123",next="replacement-password-456";
+ const a=await request.post(base+"/v1/auth/register",{data:{email,password}});expect(a.status()).toBe(201);const {token}=await a.json();
+ await page.goto(base);await page.getByText("Verify email or recover password",{exact:true}).click();
+ const form=action=>page.locator('[data-challenge="'+action+'"]');
+ async function send(action,button){await form(action).getByRole("button",{name:button,exact:true}).click();}
+ await form("verify/request").getByLabel("Email",{exact:true}).fill(email);await send("verify/request","Request verification");await expect(page.locator("#status")).toContainText("If eligible");
+ const v=mockMail.find(m=>m.email===email&&m.purpose==="verify");expect(v).toBeTruthy();
+ await form("verify/consume").getByLabel("Verification token").fill(v.token);await send("verify/consume","Verify email");await expect(page.locator("#status")).toContainText("completed");
+ await form("reset/request").getByLabel("Email",{exact:true}).fill(email);await send("reset/request","Request password reset");await expect(page.locator("#status")).toContainText("If eligible");
+ const reset=mockMail.find(m=>m.email===email&&m.purpose==="reset");expect(reset).toBeTruthy();
+ await form("reset/consume").getByLabel("Reset token").fill(reset.token);await form("reset/consume").getByLabel("New password").fill(next);await send("reset/consume","Reset password");await expect(page.locator("#status")).toContainText("completed");
+ expect((await request.get(base+"/v1/auth/session",{headers:{authorization:"Bearer "+token}})).status()).toBe(401);
+ await page.locator("#login").getByLabel("Email",{exact:true}).fill(email);await page.locator("#login").getByLabel("Password",{exact:true}).fill(next);await page.getByRole("button",{name:"Sign in",exact:true}).click();await expect(page.getByRole("heading",{name:"Workflows",exact:true})).toBeVisible();
+});
