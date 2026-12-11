@@ -1,3 +1,4 @@
+import {branding,branded} from "./branding.mjs";
 import {verifyWebhook} from "./webhook.mjs";
 import {createIntegrations} from "./integrations.mjs";
 import {summarizeUsage} from "./usage.mjs";
@@ -12,6 +13,7 @@ export function createApi(token,store){
  const expected=Buffer.from("Bearer "+token);
  return createServer({requestTimeout:10000,headersTimeout:5000},async(req,res)=>{
  const send=(status,data)=>{res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});res.end(JSON.stringify(data));};
+ if(req.method==="GET"&&req.url==="/v1/branding")return send(200,branding);
  if(req.method==="GET"&&req.url==="/health")return send(200,{status:"ok"});
  if(req.method==="GET"&&["/","/dashboard.js"].includes(req.url)){const js=req.url!=="/";res.writeHead(200,{"Content-Type":js?"text/javascript":"text/html","Cache-Control":"no-store","Content-Security-Policy":"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff"});return res.end(readFileSync(new URL(js?"../public/dashboard.js":"../public/dashboard.html",import.meta.url)));}
  const supplied=Buffer.from(req.headers.authorization??"");
@@ -20,9 +22,9 @@ export function createApi(token,store){
  if(req.method==="GET"&&store&&req.url==="/v1/schedules")return send(200,store.listSchedules());
  if(req.method==="GET"&&store&&req.url==="/v1/interrupted")return send(200,store.listInterrupted().map(({id,createdAt})=>({id,createdAt})));
  if(req.method==="GET"&&store&&req.url==="/v1/approvals")return send(200,store.listApprovals());
- if(req.method==="GET"&&store&&req.url==="/v1/workflows")return send(200,store.listWorkflows());
+ if(req.method==="GET"&&store&&req.url==="/v1/workflows")return send(200,store.listWorkflows().map(branded));
  if(req.method==="GET"&&store&&req.url==="/v1/usage")return send(200,summarizeUsage(store.listRuns()));
- if(req.method==="GET"&&req.url==="/v1/templates")return send(200,JSON.parse(readFileSync(new URL("../templates/agents.json",import.meta.url),"utf8")));
+ if(req.method==="GET"&&req.url==="/v1/templates")return send(200,JSON.parse(readFileSync(new URL("../templates/agents.json",import.meta.url),"utf8")).map(branded));
  if(req.method==="GET"&&store&&req.url==="/v1/runs")return send(200,store.listRuns());
  if(req.method!=="POST"||!(req.url==="/v1/run"||(store&&["/v1/workflows","/v1/approvals/decide","/v1/schedules","/v1/schedules/remove","/v1/webhook","/v1/jobs/resolve","/v1/interrupted/resolve"].includes(req.url))))return send(404,{error:"Not found"});
  if(req.headers["content-type"]?.split(";")[0]!=="application/json")return send(415,{error:"JSON required"});
