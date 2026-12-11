@@ -1,9 +1,10 @@
 import {createServer} from "node:http";
+import {execution} from "./execution.mjs";
 import {teams} from "./teams.mjs";
 import {accounts} from "./accounts.mjs";
 import {workspaceRepository} from "./workspaces.mjs";
-export function createSaasApi(pool,{limit=10,windowMs=60000}={}){
- const team=teams(pool),auth=accounts(pool),repo=workspaceRepository(pool),attempts=new Map();
+export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher}={}){
+ const exec=execution(pool,{key,fetcher}),team=teams(pool),auth=accounts(pool),repo=workspaceRepository(pool),attempts=new Map();
  function allowed(ip){const now=Date.now();for(const [key,v] of attempts)if(v.until<=now)attempts.delete(key);let v=attempts.get(ip);if(!v){if(attempts.size>=10000)return false;v={count:0,until:now+windowMs};attempts.set(ip,v);}return ++v.count<=limit;}
  return createServer({requestTimeout:10000,headersTimeout:5000},async(req,res)=>{
  const send=(status,data)=>{res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'"});res.end(JSON.stringify(data));};
@@ -37,6 +38,16 @@ export function createSaasApi(pool,{limit=10,windowMs=60000}={}){
  if(method==="POST"&&op==="membership")return send(200,await team.change(userId,id,body.userId,body.role));
  }
  }catch(e){return send(e.message==="Forbidden"?403:400,{error:"Workspace request denied"});}
+ try{
+ const e=/^\/v1\/workspaces\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/(credentials|runs|usage|run)$/.exec(path);
+ if(e){const [,id,op]=e;
+ if(method==="GET"&&op==="credentials")return send(200,await exec.credentials(userId,id));
+ if(method==="POST"&&op==="credentials")return send(200,await exec.setCredential(userId,id,body.provider,body.secret));
+ if(method==="GET"&&op==="runs")return send(200,await exec.runs(userId,id));
+ if(method==="GET"&&op==="usage")return send(200,await exec.usage(userId,id));
+ if(method==="POST"&&op==="run")return send(200,await exec.run(userId,id,body.workflowId,body.input));
+ }
+ }catch(e){return send(e.message==="Forbidden"?403:400,{error:"Execution request denied"});}
  const match=/^\/v1\/workspaces\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/workflows$/.exec(path);
  if(match){const id=match[1];if(method==="GET")return send(200,await repo.list(userId,id));if(method==="POST"){try{return send(201,await repo.create(userId,id,body.name,body.definition));}catch(e){return send(e.message==="Forbidden"?403:400,{error:"Workflow request denied"});}}}
  return send(404,{error:"Not found"});
