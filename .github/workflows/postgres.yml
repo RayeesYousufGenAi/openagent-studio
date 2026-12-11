@@ -26,6 +26,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: SaaS container startup and readiness
+        run: |
+          docker build -f Dockerfile.saas -t openagent-saas:ci .
+          docker run -d --name openagent-saas-ci --network host -e OPENAGENT_DATABASE_URL -e OPENAGENT_SAAS_STORAGE_KEY="$(openssl rand -hex 32)" openagent-saas:ci
+          trap 'docker logs openagent-saas-ci; docker rm -f openagent-saas-ci' EXIT
+          curl --fail --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:3001/health
+          curl --fail http://127.0.0.1:3001/ready
+          curl --fail http://127.0.0.1:3001/beta
+          test "$(docker exec openagent-saas-ci id -u)" != 0
       - run: npm install --ignore-scripts
       - run: |
           for test in test/saas-postgres.test.mjs test/saas-http.test.mjs test/saas-teams.test.mjs test/saas-execution.test.mjs test/saas-jobs.test.mjs test/saas-approvals.test.mjs test/saas-security.test.mjs test/saas-import.test.mjs test/saas-oauth-http.test.mjs test/saas-account-challenges.test.mjs test/saas-sandbox-billing.test.mjs; do
