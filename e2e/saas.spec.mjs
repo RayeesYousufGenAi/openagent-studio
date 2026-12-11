@@ -10,7 +10,7 @@ test.afterAll(async()=>{if(server)await new Promise(r=>server.close(r));if(pool)
 for(const viewport of [{width:1440,height:900},{width:390,height:844}])test("workspace console "+viewport.width,async({page})=>{
  await page.setViewportSize(viewport);await page.goto(base);const email=randomUUID()+"@example.test";await page.getByLabel("Email",{exact:true}).fill(email);await page.getByLabel("Password",{exact:true}).fill("long-password-123");await page.getByRole("button",{name:"Register",exact:true}).click();await expect(page.getByRole("heading",{name:"Workflows",exact:true})).toBeVisible();
  await page.getByLabel("New workspace").fill("Second workspace");await page.getByRole("button",{name:"Create workspace",exact:true}).click();await expect(page.locator("#workspace option")).toHaveCount(2);await page.locator("#workspace").selectOption({label:"Second workspace (owner)"});
- const form=page.locator("form").filter({has:page.getByRole("button",{name:"Create workflow",exact:true})});await form.getByLabel("name",{exact:true}).fill("Browser workflow");await form.getByRole("button").click();await expect(page.locator("article").filter({has:page.getByRole("heading",{name:"Workflows",exact:true})}).locator("pre")).toContainText("Browser workflow");
+ const form=page.locator("form").filter({has:page.getByRole("button",{name:"Create workflow",exact:true})});await form.getByLabel("name",{exact:true}).fill("Browser workflow");await form.getByRole("button").click();await expect(page.locator("article").filter({has:page.getByRole("heading",{name:"Workflows",exact:true})}).locator(".records")).toContainText("Browser workflow");
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();await page.screenshot({path:"test-results/saas-"+viewport.width+".png",fullPage:true});await page.getByRole("button",{name:"Sign out"}).click();await expect(page.getByRole("button",{name:"Sign in"})).toBeVisible();await page.getByLabel("Email",{exact:true}).fill(email);await page.getByLabel("Password",{exact:true}).fill("long-password-123");await page.getByRole("button",{name:"Sign in"}).click();await expect(page.locator("#workspace option")).toHaveCount(2);
 });
 
@@ -38,8 +38,17 @@ test("owner workflow selector, execution and schedule lifecycle",async({page})=>
  const form=name=>page.locator("form").filter({has:page.getByRole("button",{name,exact:true})});
  await form("Create workflow").getByLabel("name",{exact:true}).fill("Selector workflow");await form("Create workflow").getByRole("button").click();
  await expect(form("Run now").getByLabel("workflowId").locator("option")).toHaveCount(2);await form("Run now").getByLabel("workflowId").selectOption({label:"Selector workflow"});await form("Run now").getByRole("button").click();
- await expect(page.locator("#panel-run-history pre")).toContainText("completed");
+ await expect(page.locator("#panel-run-history .records")).toContainText("completed");
  await page.getByRole("navigation",{name:"Workspace sections"}).getByRole("link",{name:"Schedules",exact:true}).click();
- await form("Create schedule").getByLabel("workflowId").selectOption({label:"Selector workflow"});await form("Create schedule").getByLabel("intervalMs").fill("60000");await form("Create schedule").getByRole("button").click();await expect(page.locator("#panel-schedules pre")).toContainText("60000");
- await form("Queue execution").getByLabel("workflowId").selectOption({label:"Selector workflow"});await form("Queue execution").getByRole("button").click();await expect(page.locator("#panel-jobs pre")).toContainText("queued");
+ await form("Create schedule").getByLabel("workflowId").selectOption({label:"Selector workflow"});await form("Create schedule").getByLabel("intervalMs").fill("60000");await form("Create schedule").getByRole("button").click();await expect(page.locator("#panel-schedules .records")).toContainText("60000");
+ await form("Queue execution").getByLabel("workflowId").selectOption({label:"Selector workflow"});await form("Queue execution").getByRole("button").click();await expect(page.locator("#panel-jobs .records")).toContainText("queued");
+});
+
+test("credential and webhook lifecycle through owner console",async({page})=>{
+ await page.goto(base);await page.getByLabel("Email",{exact:true}).fill(randomUUID()+"@example.test");await page.getByLabel("Password",{exact:true}).fill("long-password-123");await page.getByRole("button",{name:"Register",exact:true}).click();
+ const form=name=>page.locator("form").filter({has:page.getByRole("button",{name,exact:true})});
+ await form("Save credential").getByLabel("provider").fill("openai");await form("Save credential").getByLabel("secret").fill("test-only-secret");await form("Save credential").getByRole("button").click();await expect(page.locator("#panel-credentials .records")).toContainText("openai");await expect(page.locator("#panel-credentials .records")).not.toContainText("test-only-secret");
+ await form("Delete credential").getByLabel("provider").fill("openai");await form("Delete credential").getByRole("button").click();await expect(page.locator("#panel-credentials .records")).toContainText("No records yet");
+ await form("Create workflow").getByLabel("name",{exact:true}).fill("Webhook workflow");await form("Create workflow").getByRole("button").click();await form("Create webhook").getByLabel("workflowId").selectOption({label:"Webhook workflow"});await form("Create webhook").getByRole("button").click();await expect(page.locator("#status")).toContainText("secret");
+ const hook=JSON.parse(await page.locator("#status").textContent());await form("Rotate or revoke webhook").getByLabel("id",{exact:true}).fill(hook.id);await form("Rotate or revoke webhook").getByLabel("decision").fill("revoke");await form("Rotate or revoke webhook").getByRole("button").click();await expect(page.locator("#status")).toContainText("revoked");
 });
