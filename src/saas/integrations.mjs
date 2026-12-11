@@ -2,15 +2,18 @@ const endpoints=Object.freeze({github:"https://api.github.com/user",google:"http
 export function createIntegrations({credentials={},fetcher=fetch}={}){
  return async ({config={}})=>{
  const provider=config.provider;
- if(!Object.hasOwn(endpoints,provider))throw Error("Unsupported integration");
+ if(provider!=="shopify"&&!Object.hasOwn(endpoints,provider))throw Error("Unsupported integration");
  const secret=credentials[provider];
  if(typeof secret!=="string"||!secret||/[\r\n]/.test(secret))throw Error("Integration credential required");
- const response=await fetcher(endpoints[provider],{method:"GET",headers:{Authorization:"Bearer "+secret,Accept:"application/json","User-Agent":"OpenAgent-Studio"},redirect:"error",signal:AbortSignal.timeout(15000)});
+ let url=endpoints[provider],headers={Authorization:"Bearer "+secret,Accept:"application/json","User-Agent":"OpenAgent-Studio"};
+ if(provider==="shopify"){const credential=JSON.parse(secret);if(typeof credential.shop!=="string"||!/^[a-z0-9][a-z0-9-]{0,62}\.myshopify\.com$/.test(credential.shop)||typeof credential.token!=="string"||!credential.token||/[\r\n]/.test(credential.token))throw Error("Invalid Shopify credential");url="https://"+credential.shop+"/admin/api/2026-10/shop.json";headers={"X-Shopify-Access-Token":credential.token,Accept:"application/json"};}
+ const response=await fetcher(url,{method:"GET",headers,redirect:"error",signal:AbortSignal.timeout(15000)});
  if(!response.ok||!response.body)throw Error("Integration request failed");
  const reader=response.body.getReader();let size=0;const chunks=[];
  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>65536){await reader.cancel();throw Error("Integration response too large");}chunks.push(Buffer.from(value));}}finally{reader.releaseLock();}
  const data=JSON.parse(Buffer.concat(chunks).toString("utf8"));
  if(!data||typeof data!=="object"||Array.isArray(data))throw Error("Invalid integration response");
+ if(provider==="shopify"){if(!data.shop||typeof data.shop!=="object")throw Error("Invalid shop response");return {provider,id:data.shop.id,name:data.shop.name};}
  return provider==="github"?{provider,id:data.id,login:data.login}:{provider,id:data.id,name:data.name};
  };
 }
