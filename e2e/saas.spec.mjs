@@ -124,3 +124,13 @@ for(const width of [390,1440])test("beta website and legal navigation "+width,as
  await page.goto(base+"/beta");expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.screenshot({path:"artifacts/beta-"+width+".png",fullPage:true});
 });
+
+test("beta onboarding checklist updates progress",async({page})=>{
+ await page.goto(base+"/guide");
+ await expect(page.locator("#setup-count")).toHaveText("0 of 4 complete");
+ for(const box of await page.locator("#setup-checklist input").all())await box.check();
+ await expect(page.locator("#setup-count")).toHaveText("4 of 4 complete");
+ await expect(page.locator("#setup-progress")).toHaveAttribute("value","4");
+ await page.locator("#setup-checklist input").first().uncheck();
+ await expect(page.locator("#setup-count")).toHaveText("3 of 4 complete");
+});
