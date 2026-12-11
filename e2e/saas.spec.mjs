@@ -23,3 +23,12 @@ test("viewer controls and server authorization",async({page,request})=>{
  await expect(page.getByRole("heading",{name:"Workflows",exact:true})).toBeVisible();await expect(page.getByRole("button",{name:"Create workflow",exact:true})).toHaveCount(0);await expect(page.getByRole("heading",{name:"Credentials",exact:true})).toHaveCount(0);
  const denied=await request.post(base+"/v1/workspaces/"+owner.workspaceId+"/workflows",{headers:{Authorization:"Bearer "+viewer.token},data:{name:"Denied",definition:{nodes:[]}}});expect(denied.status()).toBe(403);
 });
+
+test("logout revokes actual bearer session",async({page,request})=>{
+ await page.goto(base);await page.getByLabel("Email",{exact:true}).fill(randomUUID()+"@example.test");await page.getByLabel("Password",{exact:true}).fill("long-password-123");
+ const response=page.waitForResponse(r=>r.url().endsWith("/v1/auth/register")&&r.status()===201);await page.getByRole("button",{name:"Register",exact:true}).click();const {token}=await (await response).json();
+ await expect(page.getByRole("heading",{name:"Workflows",exact:true})).toBeVisible();
+ const headers={Authorization:"Bearer "+token};expect((await request.get(base+"/v1/auth/session",{headers})).status()).toBe(200);
+ const logout=page.waitForResponse(r=>r.url().endsWith("/v1/auth/logout"));await page.getByRole("button",{name:"Sign out"}).click();expect((await logout).status()).toBe(200);
+ expect((await request.get(base+"/v1/auth/session",{headers})).status()).toBe(401);
+});
