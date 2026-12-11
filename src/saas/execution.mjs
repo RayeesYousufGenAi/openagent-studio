@@ -1,9 +1,10 @@
 import {randomUUID,createHmac} from "node:crypto";
 import {createSeal} from "../seal.mjs";
+import {createIntegrations} from "./integrations.mjs";
 import {createAI} from "../ai.mjs";
 import {runWorkflow,builtinHandlers} from "../engine.mjs";
 import {summarizeUsage} from "../usage.mjs";
-const keys={openai:"OPENAI_API_KEY",deepseek:"DEEPSEEK_API_KEY",anthropic:"ANTHROPIC_API_KEY",gemini:"GEMINI_API_KEY"};
+const keys={openai:"OPENAI_API_KEY",deepseek:"DEEPSEEK_API_KEY",anthropic:"ANTHROPIC_API_KEY",gemini:"GEMINI_API_KEY",github:"GITHUB_TOKEN",google:"GOOGLE_TOKEN"};
 const deny=()=>{throw Error("Forbidden");};
 export function execution(pool,{key,fetcher=fetch}={}){
  if(key!==undefined)createSeal(key);
@@ -21,7 +22,7 @@ export function execution(pool,{key,fetcher=fetch}={}){
  const runId=randomUUID();
  const prepared=await tx(async c=>{await authorize(c,user,id,writers);if(jobId){const j=await c.query("SELECT id FROM workspace_jobs WHERE workspace_id=$1 AND id=$2 AND actor_id=$3 AND workflow_id=$4 AND status='running' AND lease_until>now() AND claim_token=$5 AND resume_run_id IS NOT DISTINCT FROM $6::uuid FOR UPDATE",[id,jobId,user,workflowId,claimToken,resumeId]);if(!j.rowCount)deny();}
  const w=(await c.query("SELECT definition FROM workspace_workflows WHERE workspace_id=$1 AND id=$2",[id,workflowId])).rows[0];if(!w)deny();
- if(!Array.isArray(w.definition.nodes)||w.definition.nodes.some(n=>!["input","constant","collect","ai","approval"].includes(n.type)))throw Error("Unsupported SaaS node");
+ if(!Array.isArray(w.definition.nodes)||w.definition.nodes.some(n=>!["input","constant","collect","ai","approval","integration"].includes(n.type)))throw Error("Unsupported SaaS node");
  if(w.definition.nodes.some(n=>n.type==="approval")&&(!jobId||!key))throw Error("Approval requires encrypted queued execution");
  let checkpoint=null,priorUsage=[];
  if(resumeId){const old=(await c.query("SELECT checkpoint,usage FROM workspace_runs WHERE workspace_id=$1 AND id=$2 AND job_id=$3 AND status='paused'",[id,resumeId,jobId])).rows[0];if(!old)deny();checkpoint=seal(id,"checkpoint:"+resumeId).decode(old.checkpoint);checkpoint.approvedNode=checkpoint.approvalNode;priorUsage=old.usage;}
@@ -29,7 +30,7 @@ export function execution(pool,{key,fetcher=fetch}={}){
  const active=await c.query("SELECT count(*)::int AS n FROM workspace_runs WHERE workspace_id=$1 AND status='running'",[id]);if(active.rows[0].n>=2)throw Error("Run limit");
  await c.query("INSERT INTO workspace_runs(workspace_id,id,workflow_id,actor_id,status,job_id,lease_until) VALUES ($1,$2,$3,$4,'running',$5,now()+interval '10 minutes')",[id,runId,workflowId,user,jobId]);return {workflow:w.definition,env,checkpoint,priorUsage};});
  const usage=[...prepared.priorUsage];let status="failed",saved=null;
- try{const ai=createAI({env:{...prepared.env,OPENAGENT_MAX_AI_CALLS:String(Math.max(0,5-usage.length))},fetcher});const result=await runWorkflow(prepared.workflow,input,{...builtinHandlers,ai:async args=>{const out=await ai(args);usage.push({provider:out.provider,model:out.model,...out.usage});return out;}},prepared.checkpoint);status=result.status==="completed"?"completed":result.status==="paused"?"paused":"failed";if(status==="paused"){saved=seal(id,"checkpoint:"+runId).encode(result);if(Buffer.byteLength(saved)>1048576)throw Error("Checkpoint too large");}}catch{status="failed";saved=null;}
+ try{const ai=createAI({env:{...prepared.env,OPENAGENT_MAX_AI_CALLS:String(Math.max(0,5-usage.length))},fetcher});const result=await runWorkflow(prepared.workflow,input,{...builtinHandlers,integration:createIntegrations({credentials:{github:prepared.env.GITHUB_TOKEN,google:prepared.env.GOOGLE_TOKEN},fetcher}),ai:async args=>{const out=await ai(args);usage.push({provider:out.provider,model:out.model,...out.usage});return out;}},prepared.checkpoint);status=result.status==="completed"?"completed":result.status==="paused"?"paused":"failed";if(status==="paused"){saved=seal(id,"checkpoint:"+runId).encode(result);if(Buffer.byteLength(saved)>1048576)throw Error("Checkpoint too large");}}catch{status="failed";saved=null;}
  await tx(async c=>{
  await c.query("SELECT id FROM workspaces WHERE id=$1 FOR UPDATE",[id]);
  if(jobId){const j=await c.query("UPDATE workspace_jobs SET status=$3 WHERE workspace_id=$1 AND id=$2 AND status='running' AND lease_until>now() AND claim_token=$4 RETURNING id",[id,jobId,status,claimToken]);if(!j.rowCount)throw Error("Job lease lost");}
