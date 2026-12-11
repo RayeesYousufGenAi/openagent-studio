@@ -66,3 +66,27 @@ test("responsive workspace and theme preference",async({page})=>{
  await expect(page.locator("#canvas")).toBeVisible();
  await page.screenshot({path:"test-results/workspace-mobile.png",fullPage:true});
 });
+
+test("canvas controls and search",async({page})=>{
+ await page.goto("http://127.0.0.1:3000");
+ await page.locator("#add").click();await expect(page.locator(".node")).toHaveCount(2);
+ await page.getByRole("button",{name:"Undo",exact:true}).click();await expect(page.locator(".node")).toHaveCount(1);
+ await page.getByRole("button",{name:"Redo",exact:true}).click();await expect(page.locator(".node")).toHaveCount(2);
+ await page.getByRole("button",{name:"+",exact:true}).click();await expect(page.locator("#graph")).toHaveCSS("zoom","1.1");
+ await page.getByRole("button",{name:"Reset view",exact:true}).click();
+ await page.getByRole("button",{name:"Auto layout",exact:true}).click();
+ await page.locator("#token").fill("test-token-123456789012345678901234567890");
+ await page.locator("#refresh").click();await expect(page.locator("#status")).toHaveText("Done");
+ await page.locator("#workflowSearch").fill("no-match-unique-123");await expect(page.locator("#saved option")).toHaveCount(0);await expect(page.locator("#load")).toBeDisabled();
+ await page.locator("#workflowSearch").fill("Demo");await expect(page.locator("#saved option").first()).toHaveText("Demo");
+ await expect(page.locator("#usageSummary")).toContainText("Retained runs:");
+});
+test("touch drag moves a node",async({browser})=>{
+ const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+ try{const page=await context.newPage();await page.goto("http://127.0.0.1:3000");const node=page.locator(".node").first();await node.scrollIntoViewIfNeeded();const box=await node.boundingBox();const client=await context.newCDPSession(page);const x=box.x+30,y=box.y+20;
+ await client.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});
+ await client.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:x+45,y:y+30}]});
+ await client.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+ await expect.poll(async()=>JSON.parse(await page.locator("#definition").inputValue()).nodes[0].x).toBeGreaterThan(30);
+ }finally{await context.close();}
+});
