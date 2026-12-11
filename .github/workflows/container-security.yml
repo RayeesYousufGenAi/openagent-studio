@@ -8,12 +8,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t openagent-readiness:ci .
-      - uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: openagent-readiness:ci
-          severity: HIGH,CRITICAL
-          exit-code: '1'
-          format: table
+      - run: docker save openagent-readiness:ci -o /tmp/openagent-image.tar
+      - run: docker run --rm -v /tmp/openagent-image.tar:/image.tar:ro aquasec/trivy:0.67.2 image --input /image.tar --severity HIGH,CRITICAL --exit-code 1 --format table
       - run: |
           user="$(docker image inspect openagent-readiness:ci --format '{{.Config.User}}')"
           test -n "$user" && test "$user" != root && test "$user" != 0
