@@ -1,26 +1,33 @@
 # OpenAgent Studio
 
-A self-hosted automation engine in early development. The current prototype executes dependency-ordered workflows with three built-in node types: input, constant and collect. It rejects cycles and missing dependencies before execution.
+Self-hosted visual AI workflow automation. Developer preview, single-process local workspace.
+
+## Features
+- Visual dependency graph, saved workflows, templates and execution history.
+- Input, constant, collect, AI, approval and read-only integration execution.
+- OpenAI, DeepSeek, Anthropic, Gemini and opt-in local Ollama adapters.
+- Gmail profile, Google Sheets metadata, GitHub repository and Shopify shop read-only integrations.
+- Human approval checkpoints, usage metadata, signed webhooks, durable schedules and explicit operator recovery.
+- Optional encrypted storage and atomic local job finalization.
 
 ## Quick start
-Requires Node.js 22 or later.
+Requires Node.js 22+.
 
 ```sh
+npm install
 npm test
 npm run demo
-```
-
-## Local API
-```sh
 export OPENAGENT_TOKEN=$(openssl rand -hex 32)
+echo "$OPENAGENT_TOKEN"
 node src/start.mjs
 ```
-Open http://127.0.0.1:3000 and enter the generated token. Saved workflow definitions and the latest 100 run metadata records persist in .openagent-data/ (single process only). Do not store secrets in workflow definitions. Run inputs and outputs are not persisted in history.
 
-See [API documentation](docs/API.md) and [roadmap](docs/ROADMAP.md).
+Open http://127.0.0.1:3000 and enter the token. Keep it private. Use environment variables for provider credentials (OPENAI_API_KEY, DEEPSEEK_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY). Set OPENAGENT_OLLAMA=1 for local Ollama. Optional OPENAGENT_STORAGE_KEY must be 64 hex characters; back it up securely. Enable workers with OPENAGENT_SCHEDULER=1 or OPENAGENT_WEBHOOK_WORKER=1; configure OPENAGENT_WEBHOOK_SECRET for signed webhook requests.
 
-## Status
-Experimental, not production-ready. No AI integrations, billing or public deployment yet. Do not expose the local API to the internet. Open-source licensing is not yet selected.
+## Validation
+Phase 7 developer-preview acceptance: 27 automated and 3 Chromium browser tests passed. See [acceptance report](docs/PHASE-7-ACCEPTANCE.md), [API](docs/API.md) and [roadmap](docs/ROADMAP.md).
 
-## Visual editor
-Add input, constant or collect nodes. Drag nodes on the canvas to position them. Select a node, choose its dependencies and apply configuration to create connections. Load the sample template to explore a three-node workflow. Save creates a new stored workflow; reopening saved drafts and touch dragging are not implemented yet. The editor rejects cyclic connections.
+## Limitations
+Not production-ready. Do not expose the local API publicly. No multi-user isolation or billing. Live provider calls, external exactly-once effects and comprehensive security/load testing remain unverified. Pending approval checkpoints and jobs may contain inputs and outputs; do not place secrets in workflow definitions. Storage is single-process. Licensing has not been selected.
+
+Phase 8 focuses on workspace UX without changing execution semantics.
