@@ -33,3 +33,15 @@ test("approval checkpoints and transactional webhook replay",{skip:!process.env.
  const rotated=await queue.webhookManage(u.userId,u.workspaceId,hook.id,"rotate");assert.notEqual(rotated.secret,hook.secret);await assert.rejects(queue.webhook(u.workspaceId,hook.id,ts,sig,raw,body),/Forbidden/);await queue.webhookManage(u.userId,u.workspaceId,hook.id,"revoke");
  }finally{await pool.end();}
 });
+
+test("simulated write requires persisted approval and concurrent decisions cannot duplicate it",{skip:!process.env.OPENAGENT_DATABASE_URL},async()=>{
+ const pool=await connectDatabase(),key="ab".repeat(32);
+ try{await migrate(pool);const u=await accounts(pool).register(randomUUID()+"@example.test","long-password-123"),repo=workspaceRepository(pool),queue=jobs(pool,{key,execution:execution(pool,{key,simulateWrites:true,fetcher:async()=>{throw Error("Network forbidden in simulation");}})});
+ const w=await repo.create(u.userId,u.workspaceId,"Simulated write",{nodes:[{id:"gate",type:"approval"},{id:"write",type:"integration",dependsOn:["gate"],config:{provider:"github",operation:"github.issue.create",approvalId:"gate",repository:"owner/repo",title:"Fixture",body:"No live write"}}]});
+ await queue.enqueue(u.userId,u.workspaceId,w.id);assert.equal((await queue.work()).status,"paused");
+ const [p]=await queue.approvals(u.userId,u.workspaceId);assert.equal(p.write_intent.payload.title,"Fixture");
+ const decisions=await Promise.allSettled([queue.decide(u.userId,u.workspaceId,p.id,"approve"),queue.decide(u.userId,u.workspaceId,p.id,"approve")]);assert.equal(decisions.filter(x=>x.status==="fulfilled").length,1);
+ const results=await Promise.all([queue.work(),queue.work()]);assert.equal(results.filter(x=>x?.status==="completed").length,1);
+ const ledger=await pool.query("SELECT status FROM workspace_write_operations WHERE workspace_id=$1 AND job_id=$2",[u.workspaceId,p.job_id]);assert.equal(ledger.rowCount,1);assert.equal(ledger.rows[0].status,"completed");
+ }finally{await pool.end();}
+});
