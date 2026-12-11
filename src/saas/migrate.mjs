@@ -1,16 +1,18 @@
 import {readFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
 export async function migrate(pool){
- const sql=await readFile(new URL("../../db/migrations/001_foundation.sql",import.meta.url),"utf8");
- const checksum=createHash("sha256").update(sql).digest("hex");
  const client=await pool.connect();
  try{
  await client.query("BEGIN");
  await client.query("SELECT pg_advisory_xact_lock(82401931)");
  await client.query("CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())");
- const existing=await client.query("SELECT checksum FROM schema_migrations WHERE version=$1",[1]);
+ for(const [version,file] of [[1,"001_foundation.sql"],[2,"002_teams.sql"]]){
+ const sql=await readFile(new URL("../../db/migrations/"+file,import.meta.url),"utf8");
+ const checksum=createHash("sha256").update(sql).digest("hex");
+ const existing=await client.query("SELECT checksum FROM schema_migrations WHERE version=$1",[version]);
  if(existing.rowCount){if(existing.rows[0].checksum!==checksum)throw Error("Migration checksum mismatch");}
- else{await client.query(sql);await client.query("INSERT INTO schema_migrations(version,checksum) VALUES ($1,$2)",[1,checksum]);}
+ else{await client.query(sql);await client.query("INSERT INTO schema_migrations(version,checksum) VALUES ($1,$2)",[version,checksum]);}
+ }
  await client.query("COMMIT");
  }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
 }
