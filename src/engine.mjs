@@ -12,7 +12,7 @@ export async function runWorkflow(workflow,input={},handlers={},checkpoint=null)
  const done=new Set(events.filter(e=>e.status==="completed").map(e=>e.id));
  for(const id of order){const n=nodes.get(id);if(done.has(id))continue;
  if(n.type==="approval"){if(checkpoint?.approvedNode!==id)return {status:"paused",outputs,events,approvalNode:id};outputs[id]={approved:true,dependencies:Object.fromEntries((n.dependsOn??[]).map(d=>[d,outputs[d]]))};events.push({id,status:"completed"});continue;}
- try{outputs[id]=await handlers[n.type]({input,dependencies:Object.fromEntries((n.dependsOn??[]).map(d=>[d,outputs[d]])),config:n.config??{}});events.push({id,status:"completed"});}catch{events.push({id,status:"failed"});return {status:"failed",outputs,events,failedNode:id};}}
+ try{outputs[id]=await handlers[n.type]({nodeId:id,input,dependencies:Object.fromEntries((n.dependsOn??[]).map(d=>[d,outputs[d]])),config:n.config??{}});events.push({id,status:"completed"});}catch{events.push({id,status:"failed"});return {status:"failed",outputs,events,failedNode:id};}}
  return {status:"completed",outputs,events};
 }
 export const builtinHandlers=Object.freeze({input:({input})=>input,constant:({config})=>config.value,collect:({dependencies})=>dependencies});
