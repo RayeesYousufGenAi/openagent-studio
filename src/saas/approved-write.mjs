@@ -24,3 +24,10 @@ export async function executeApprovedWrite(pool,{workspace,job,workflow,nodeId,a
  throw Error("Write outcome uncertain; reconcile externally");
  }
 }
+
+export async function loadWriteApproval(pool,{workspace,job,resumeId,nodeId,claimToken}){
+ const q=await pool.query("SELECT r.write_intent FROM workspace_runs r JOIN workspace_jobs j ON j.workspace_id=r.workspace_id AND j.id=r.job_id WHERE r.workspace_id=$1 AND r.job_id=$2 AND r.id=$3 AND r.status='paused' AND r.write_approved_by IS NOT NULL AND r.write_approved_at IS NOT NULL AND j.resume_run_id=r.id AND j.status='running' AND j.claim_token=$4 AND j.lease_until>now()",[workspace,job,resumeId,claimToken]);
+ const intent=q.rows[0]?.write_intent;
+ if(!intent||intent.nodeId!==nodeId)throw Error("Trusted approval required");
+ return {workspace,job,nodeId,approvalId:intent.approvalId,hash:intent.hash};
+}
