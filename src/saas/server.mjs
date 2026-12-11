@@ -1,3 +1,4 @@
+import {readFile} from "node:fs/promises";
 import {createServer} from "node:http";
 import {jobs} from "./jobs.mjs";
 import {execution} from "./execution.mjs";
@@ -11,6 +12,7 @@ export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher}={}){
  const send=(status,data)=>{res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'"});res.end(JSON.stringify(data));};
  const path=req.url,method=req.method;
  if(method==="GET"&&path==="/health")return send(200,{status:"ok"});
+ if(method==="GET"&&["/","/saas.js","/saas.css"].includes(path)){try{const file=path==="/"?"saas.html":path.slice(1);const data=await readFile(new URL("../../public/"+file,import.meta.url));res.writeHead(200,{"Content-Type":file.endsWith(".html")?"text/html; charset=utf-8":file.endsWith(".css")?"text/css":"text/javascript","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});return res.end(data);}catch{return send(500,{error:"Console unavailable"});}}
  const hook=method==="POST"&&/^\/v1\/webhooks\/([a-f0-9-]{36})\/([a-f0-9-]{36})$/.exec(path);
  const entry=method==="POST"&&["/v1/auth/register","/v1/auth/login"].includes(path);
  if((entry||hook)&&!allowed(req.socket.remoteAddress??"unknown"))return send(429,{error:"Too many attempts"});
