@@ -1,0 +1,19 @@
+name: Container security
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t openagent-readiness:ci .
+      - uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: openagent-readiness:ci
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          format: table
+      - run: |
+          user="$(docker image inspect openagent-readiness:ci --format '{{.Config.User}}')"
+          test -n "$user" && test "$user" != root && test "$user" != 0
