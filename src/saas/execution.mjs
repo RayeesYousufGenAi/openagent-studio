@@ -1,0 +1,32 @@
+import {randomUUID,createHmac} from "node:crypto";
+import {createSeal} from "../seal.mjs";
+import {createAI} from "../ai.mjs";
+import {runWorkflow,builtinHandlers} from "../engine.mjs";
+import {summarizeUsage} from "../usage.mjs";
+const keys={openai:"OPENAI_API_KEY",deepseek:"DEEPSEEK_API_KEY",anthropic:"ANTHROPIC_API_KEY",gemini:"GEMINI_API_KEY"};
+const deny=()=>{throw Error("Forbidden");};
+export function execution(pool,{key,fetcher=fetch}={}){
+ if(key!==undefined)createSeal(key);
+ function seal(id,provider){if(!key)throw Error("Credential storage disabled");return createSeal(createHmac("sha256",Buffer.from(key,"hex")).update(id+":"+provider).digest("hex"));}
+ async function tx(fn){const c=await pool.connect();try{await c.query("BEGIN");const result=await fn(c);await c.query("COMMIT");return result;}catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}}
+ async function authorize(c,user,id,roles){await c.query("SELECT id FROM workspaces WHERE id=$1 FOR UPDATE",[id]);const q=await c.query("SELECT role FROM memberships WHERE workspace_id=$1 AND user_id=$2",[id,user]);if(!roles.includes(q.rows[0]?.role))deny();}
+ const readers=["owner","admin","editor","viewer"],writers=readers.slice(0,3),managers=readers.slice(0,2);
+ return {
+ credentials(user,id){return tx(async c=>{await authorize(c,user,id,managers);return (await c.query("SELECT provider FROM workspace_credentials WHERE workspace_id=$1",[id])).rows;});},
+ setCredential(user,id,provider,secret){return tx(async c=>{await authorize(c,user,id,managers);if(!Object.hasOwn(keys,provider)||typeof secret!=="string"||!secret.trim()||secret.length>4096||/[\r\n]/.test(secret))throw Error("Invalid credential");await c.query("INSERT INTO workspace_credentials(workspace_id,provider,ciphertext) VALUES ($1,$2,$3) ON CONFLICT(workspace_id,provider) DO UPDATE SET ciphertext=excluded.ciphertext",[id,provider,seal(id,provider).encode(secret)]);await c.query("INSERT INTO workspace_audit(workspace_id,actor_id,action,target) VALUES ($1,$2,'credential.set',$3)",[id,user,provider]);return {provider};});},
+ runs(user,id){return tx(async c=>{await authorize(c,user,id,readers);return (await c.query("SELECT id,workflow_id,status,usage,created_at FROM workspace_runs WHERE workspace_id=$1 ORDER BY created_at DESC LIMIT 100",[id])).rows;});},
+ async usage(user,id){return summarizeUsage(await this.runs(user,id));},
+ async run(user,id,workflowId,input={}){
+ const runId=randomUUID();
+ const prepared=await tx(async c=>{await authorize(c,user,id,writers);const w=(await c.query("SELECT definition FROM workspace_workflows WHERE workspace_id=$1 AND id=$2",[id,workflowId])).rows[0];if(!w)deny();
+ if(!Array.isArray(w.definition.nodes)||w.definition.nodes.some(n=>!["input","constant","collect","ai"].includes(n.type)))throw Error("Unsupported SaaS node");
+ const env={OPENAGENT_MAX_AI_CALLS:"5"},q=await c.query("SELECT provider,ciphertext FROM workspace_credentials WHERE workspace_id=$1",[id]);for(const row of q.rows)env[keys[row.provider]]=seal(id,row.provider).decode(row.ciphertext);
+ const active=await c.query("SELECT count(*)::int AS n FROM workspace_runs WHERE workspace_id=$1 AND status='running'",[id]);if(active.rows[0].n>=2)throw Error("Run limit");
+ await c.query("INSERT INTO workspace_runs(workspace_id,id,workflow_id,actor_id,status) VALUES ($1,$2,$3,$4,'running')",[id,runId,workflowId,user]);return {workflow:w.definition,env};});
+ const usage=[];let status="failed";
+ try{const ai=createAI({env:prepared.env,fetcher});const result=await runWorkflow(prepared.workflow,input,{...builtinHandlers,ai:async args=>{const out=await ai(args);usage.push({provider:out.provider,model:out.model,...out.usage});return out;}});status=result.status==="completed"?"completed":"failed";}catch{}
+ await pool.query("UPDATE workspace_runs SET status=$3,usage=$4::jsonb WHERE workspace_id=$1 AND id=$2 AND status='running'",[id,runId,status,JSON.stringify(usage)]);
+ return {id:runId,status,usage};
+ }
+ };
+}
