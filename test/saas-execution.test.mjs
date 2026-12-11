@@ -9,7 +9,7 @@ test("tenant execution and credential isolation",{skip:!process.env.OPENAGENT_DA
  const pool=await connectDatabase();let server;const calls=[];
  const old=process.env.OPENAI_API_KEY;process.env.OPENAI_API_KEY="global-secret";
  try{
- await migrate(pool);server=createSaasApi(pool,{key:"ab".repeat(32),fetcher:async(url,opts)=>{calls.push(opts.headers.authorization);return {ok:true,json:async()=>({choices:[{message:{content:"ok"}}],usage:{prompt_tokens:3,completion_tokens:2}})};}});server.listen(0,"127.0.0.1");await once(server,"listening");
+ await migrate(pool);server=createSaasApi(pool,{key:"ab".repeat(32),fetcher:async(url,opts)=>{if(url==="https://api.github.com/user"){calls.push(opts.headers.Authorization);return new Response(JSON.stringify({id:1,login:"fixture"}));}calls.push(opts.headers.authorization);return {ok:true,json:async()=>({choices:[{message:{content:"ok"}}],usage:{prompt_tokens:3,completion_tokens:2}})};}});server.listen(0,"127.0.0.1");await once(server,"listening");
  const base="http://127.0.0.1:"+server.address().port;
  async function call(path,body,token){const r=await fetch(base+path,{method:body===undefined?"GET":"POST",headers:{"content-type":"application/json",...(token?{authorization:"Bearer "+token}:{})},body:body===undefined?undefined:JSON.stringify(body)});return {status:r.status,data:await r.json()};}
  async function reg(){const r=await call("/v1/auth/register",{email:randomUUID()+"@example.test",password:"long-password-123"});assert.equal(r.status,201);return r.data;}
@@ -29,5 +29,11 @@ test("tenant execution and credential isolation",{skip:!process.env.OPENAGENT_DA
  assert.equal((await call(p+"/runs",undefined,b.token)).status,403);
  assert.equal((await call(p+"/usage",undefined,a.token)).data.providers.openai.inputTokens,3);
  assert.deepEqual((await call(q+"/usage",undefined,b.token)).data.providers,{});
+ const integration={nodes:[{id:"profile",type:"integration",config:{provider:"github"}}]};
+ const ia=await call(p+"/workflows",{name:"Profile",definition:integration},a.token),ib=await call(q+"/workflows",{name:"Profile",definition:integration},b.token);
+ assert.equal((await call(p+"/credentials",{provider:"github",secret:"github-fixture"},a.token)).status,200);
+ assert.equal((await call(q+"/run",{workflowId:ib.data.id},b.token)).data.status,"failed");
+ assert.equal((await call(p+"/run",{workflowId:ia.data.id},a.token)).data.status,"completed");
+ assert.deepEqual(calls,["Bearer tenant-a-secret","Bearer github-fixture"]);
  }finally{if(old===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=old;if(server)await new Promise(resolve=>server.close(resolve));await pool.end();}
 });
