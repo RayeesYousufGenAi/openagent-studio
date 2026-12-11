@@ -42,17 +42,20 @@ export function createApi(token,store){
  if(!["approve","reject"].includes(body.decision)||typeof body.id!=="string")return send(400,{error:"Invalid decision"});
  const item=store.takeApproval(body.id);if(!item)return send(404,{error:"Approval not found"});
  activeId=item.id;active.add(activeId);
- if(body.decision==="reject"){store.addRun({...item.result,status:"rejected"});store.finishInterrupted(item.id);return send(200,{status:"rejected"});}
+ if(body.decision==="reject"){store.finalizeExecution(item.workflow,item.input,{...item.result,status:"rejected"},{approvalId:item.id});return send(200,{status:"rejected"});}
  workflow=item.workflow;input=item.input;checkpoint={...item.result,approvedNode:item.result.approvalNode};
  }
  if(!store&&workflow?.nodes?.some(n=>n.type==="approval"))return send(400,{error:"Approval requires persistent storage"});
- const completedAI=checkpoint?.events?.filter(e=>e.status==="completed"&&workflow.nodes.some(n=>n.id===e.id&&n.type==="ai")).length??0;
- const remaining=Math.max(0,Number(process.env.OPENAGENT_MAX_AI_CALLS??5)-completedAI);
- const result=await runWorkflow(workflow,input,{...builtinHandlers,integration:createIntegrations(),ai:createAI({env:{...process.env,OPENAGENT_MAX_AI_CALLS:String(remaining)}})},checkpoint);
- if(result.status==="paused"){result.approvalId=store.addApproval(workflow,input,result);}
- else if(store)store.addRun(result);
- if(checkpoint)store.finishInterrupted(body.id);
+ const result=await executeWorkflow(store,workflow,input,checkpoint,{approvalId:activeId});
  return send(200,result);
  }catch{return send(400,{error:"Invalid workflow or request"});}finally{if(activeId)active.delete(activeId);}
  });
+}
+
+export async function executeWorkflow(store,workflow,input,checkpoint=null,ids={}){
+ const completedAI=checkpoint?.events?.filter(e=>e.status==="completed"&&workflow.nodes.some(n=>n.id===e.id&&n.type==="ai")).length??0;
+ const remaining=Math.max(0,Number(process.env.OPENAGENT_MAX_AI_CALLS??5)-completedAI);
+ const result=await runWorkflow(workflow,input,{...builtinHandlers,integration:createIntegrations(),ai:createAI({env:{...process.env,OPENAGENT_MAX_AI_CALLS:String(remaining)}})},checkpoint);
+ if(store){const id=store.finalizeExecution(workflow,input,result,ids);if(id)result.approvalId=id;}
+ return result;
 }
