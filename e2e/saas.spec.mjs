@@ -1,0 +1,15 @@
+import {test,expect} from "@playwright/test";
+import {randomUUID} from "node:crypto";
+import {connectDatabase} from "../src/saas/db.mjs";
+import {migrate} from "../src/saas/migrate.mjs";
+import {createSaasApi} from "../src/saas/server.mjs";
+import {once} from "node:events";
+let pool,server,base;
+test.beforeAll(async()=>{pool=await connectDatabase();await migrate(pool);server=createSaasApi(pool,{key:"ab".repeat(32),limit:100});server.listen(0,"127.0.0.1");await once(server,"listening");base="http://127.0.0.1:"+server.address().port;});
+test.afterAll(async()=>{if(server)await new Promise(r=>server.close(r));if(pool)await pool.end();});
+for(const viewport of [{width:1440,height:900},{width:390,height:844}])test("workspace console "+viewport.width,async({page})=>{
+ await page.setViewportSize(viewport);await page.goto(base);const email=randomUUID()+"@example.test";await page.getByLabel("Email",{exact:true}).fill(email);await page.getByLabel("Password",{exact:true}).fill("long-password-123");await page.getByRole("button",{name:"Register",exact:true}).click();await expect(page.getByRole("heading",{name:"Workflows",exact:true})).toBeVisible();
+ await page.getByLabel("New workspace").fill("Second workspace");await page.getByRole("button",{name:"Create workspace",exact:true}).click();await expect(page.locator("#workspace option")).toHaveCount(2);await page.locator("#workspace").selectOption({label:"Second workspace (owner)"});
+ const form=page.locator("form").filter({has:page.getByRole("button",{name:"Create workflow",exact:true})});await form.getByLabel("name",{exact:true}).fill("Browser workflow");await form.getByRole("button").click();await expect(page.locator("article").filter({has:page.getByRole("heading",{name:"Workflows",exact:true})}).locator("pre")).toContainText("Browser workflow");
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();await page.screenshot({path:"test-results/saas-"+viewport.width+".png",fullPage:true});await page.getByRole("button",{name:"Sign out"}).click();await expect(page.getByRole("button",{name:"Sign in"})).toBeVisible();await page.getByLabel("Email",{exact:true}).fill(email);await page.getByLabel("Password",{exact:true}).fill("long-password-123");await page.getByRole("button",{name:"Sign in"}).click();await expect(page.locator("#workspace option")).toHaveCount(2);
+});
