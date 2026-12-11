@@ -8,3 +8,6 @@ Acceptance remains pending latest CI, comprehensive browser interaction coverage
 
 ## Subsequent verification
 Both 49903768ef75c6635a005149e9ca2537e97028c3 and 44dad53eef93b265456bd64ee7fec5539c63eab7 passed all three workflows (CI 168/169, PostgreSQL 70/71, Runtime 109/110). Dashboard selectors, navigation, structured records and responsive styling were committed, with interaction tests at 7f9827f3ee438157503497f2d7733803c153419e. Their CI is pending. Security review is not exhaustive: invitation email ownership verification, production TLS, distributed rate limiting, operational key rotation procedures and full browser coverage remain limitations. No production acceptance is asserted.
+
+## Updated dashboard evidence
+Commit 7f9827f passed CI #172, PostgreSQL #74 and Runtime #113. Artifact 16529352739 (406887 bytes) was downloaded and both PNGs visually inspected: navigation wraps on mobile, desktop has three columns, mobile has one. Raw mutation status JSON, manual IDs and long scrolling remain. Commit 2fd7df2 passed CI #173 and Runtime #114; PostgreSQL #75 pending at initial check. Commit 6f85ee6 passed CI #176; PostgreSQL #78 and Runtime #117 pending. Approval and invitation browser coverage added at a58fd9bcd2c74295ea3ab4c179f3435ebc7c6907; not yet verified. Acceptance remains pending. No deployment or Phase 10.
