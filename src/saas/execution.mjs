@@ -23,6 +23,7 @@ export function execution(pool,{key,fetcher=fetch}={}){
  const prepared=await tx(async c=>{await authorize(c,user,id,writers);if(jobId){const j=await c.query("SELECT id FROM workspace_jobs WHERE workspace_id=$1 AND id=$2 AND actor_id=$3 AND workflow_id=$4 AND status='running' AND lease_until>now() AND claim_token=$5 AND resume_run_id IS NOT DISTINCT FROM $6::uuid FOR UPDATE",[id,jobId,user,workflowId,claimToken,resumeId]);if(!j.rowCount)deny();}
  const w=(await c.query("SELECT definition FROM workspace_workflows WHERE workspace_id=$1 AND id=$2",[id,workflowId])).rows[0];if(!w)deny();
  if(!Array.isArray(w.definition.nodes)||w.definition.nodes.some(n=>!["input","constant","collect","ai","approval","integration"].includes(n.type)))throw Error("Unsupported SaaS node");
+ if(w.definition.nodes.filter(n=>n.type==="integration").length>5)throw Error("Integration limit");
  if(w.definition.nodes.some(n=>n.type==="approval")&&(!jobId||!key))throw Error("Approval requires encrypted queued execution");
  let checkpoint=null,priorUsage=[];
  if(resumeId){const old=(await c.query("SELECT checkpoint,usage FROM workspace_runs WHERE workspace_id=$1 AND id=$2 AND job_id=$3 AND status='paused'",[id,resumeId,jobId])).rows[0];if(!old)deny();checkpoint=seal(id,"checkpoint:"+resumeId).decode(old.checkpoint);checkpoint.approvedNode=checkpoint.approvalNode;priorUsage=old.usage;}
