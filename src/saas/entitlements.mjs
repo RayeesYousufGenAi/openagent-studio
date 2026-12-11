@@ -7,3 +7,10 @@ export async function reserveRun(client,workspace){
  if(!q.rowCount)throw Error("Monthly run limit reached");
  return {plan,limit:limits[plan],used:Number(q.rows[0].quantity)};
 }
+
+export async function billingSummary(pool,user,workspace){
+ const q=await pool.query("SELECT s.plan,s.status,COALESCE(u.quantity,0) AS used FROM memberships m LEFT JOIN workspace_subscriptions s ON s.workspace_id=m.workspace_id LEFT JOIN workspace_usage_reservations u ON u.workspace_id=m.workspace_id AND u.metric='runs' AND u.period_start=date_trunc('month',now() AT TIME ZONE 'UTC')::date WHERE m.user_id=$1 AND m.workspace_id=$2",[user,workspace]);
+ if(!q.rowCount)throw Error("Forbidden");
+ const row=q.rows[0],plan=row.status==="active"&&Object.hasOwn(limits,row.plan)?row.plan:"free";
+ return {plan,status:row.status??"active",used:Number(row.used),limit:limits[plan],remaining:Math.max(0,limits[plan]-Number(row.used)),period:"UTC calendar month"};
+}
