@@ -68,3 +68,9 @@ test("owner approval and team invitation controls",async({page,request})=>{
  await form("Decide approval").getByLabel("id",{exact:true}).fill(approval.id);await form("Decide approval").getByLabel("decision").fill("approve");await form("Decide approval").getByRole("button").click();await expect(page.locator("#status")).toContainText("approve");
  await form("Invite member").getByLabel("email").fill(randomUUID()+"@example.test");await form("Invite member").getByLabel("role").fill("viewer");await form("Invite member").getByRole("button").click();await expect(page.locator("#status")).toContainText("token");
 });
+
+test("OAuth callback strips authorization query and relays to opener",async({page})=>{
+ await page.goto(base);await page.evaluate(()=>{window.addEventListener("message",e=>{if(e.origin===location.origin)window.callbackResult=e.data;});});
+ const opened=page.waitForEvent("popup");await page.evaluate(()=>window.open("/oauth/google/callback?state=fixture-state&code=fixture-code","_blank"));const popup=await opened;
+ await expect(popup).toHaveURL(base+"/oauth/google/callback");await expect.poll(()=>page.evaluate(()=>window.callbackResult)).toEqual({type:"openagent-google-oauth",state:"fixture-state",code:"fixture-code",error:false});await popup.close();
+});
