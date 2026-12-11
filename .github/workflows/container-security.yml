@@ -5,9 +5,13 @@ permissions:
 jobs:
   scan:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        dockerfile: [Dockerfile, Dockerfile.saas]
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t openagent-readiness:ci .
+      - run: docker build -f ${{ matrix.dockerfile }} -t openagent-readiness:ci .
       - run: docker save openagent-readiness:ci -o /tmp/openagent-image.tar
       - run: docker run --rm -v /tmp/openagent-image.tar:/image.tar:ro aquasec/trivy:0.67.2 image --input /image.tar --severity HIGH,CRITICAL --exit-code 1 --format table
       - run: |
