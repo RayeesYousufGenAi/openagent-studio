@@ -11,8 +11,9 @@ import {execution} from "./execution.mjs";
 import {teams} from "./teams.mjs";
 import {accounts} from "./accounts.mjs";
 import {workspaceRepository} from "./workspaces.mjs";
-export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthConfig,deliverEmail,sandboxBillingSecret}={}){
+export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthConfig,deliverEmail,sandboxBillingSecret,requireVerifiedEmail=false}={}){
  const exec=execution(pool,{key,fetcher,oauthConfig}),queue=jobs(pool,{key,execution:exec}),team=teams(pool),auth=accounts(pool),repo=workspaceRepository(pool);
+ if(requireVerifiedEmail&&typeof deliverEmail!=="function")throw Error("Verified email enforcement requires delivery configuration");
  const challenges=accountChallenges(pool,{deliver:deliverEmail});
  const oauth=oauthFlow(pool,{key,execution:exec,auth,config:oauthConfig,fetcher});
 
@@ -32,6 +33,7 @@ export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthCon
  const token=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization??"")?.[1];
  const userId=(entry||hook||billing)?null:await auth.validate(token);
  if(!entry&&!hook&&!billing&&!userId)return send(401,{error:"Unauthorized"});
+ if(requireVerifiedEmail&&userId&&!["/v1/auth/session","/v1/auth/logout"].includes(path)){const verified=await pool.query("SELECT email_verified_at FROM users WHERE id=$1",[userId]);if(!verified.rows[0]?.email_verified_at)return send(403,{error:"Email verification required"});}
  let body={},raw;
  if(method==="POST"){
  if(req.headers["content-type"]?.split(";")[0]!=="application/json")return send(415,{error:"JSON required"});
