@@ -26,6 +26,12 @@ test("durable encrypted queue and recovery",{skip:!process.env.OPENAGENT_DATABAS
  assert.deepEqual(linked,[{run_status:"completed",job_status:"completed"}]);
  await assert.rejects(queue.resolve(v.userId,u.workspaceId,j.id,"retry",true),/Forbidden/);
  await assert.rejects(queue.resolve(u.userId,u.workspaceId,j.id,"retry",false),/Confirmation/);
+ await queue.resolve(u.userId,u.workspaceId,j.id,"retry",true);
+ const fresh=await queue.claim();
+ assert.notEqual(fresh.claim_token,claims.find(Boolean).claim_token);
+ await assert.rejects(execution(pool,{key}).run(u.userId,u.workspaceId,w.id,{},j.id,claims.find(Boolean).claim_token),/Forbidden/);
+ await pool.query("UPDATE workspace_jobs SET lease_until=now()-interval '1 second' WHERE id=$1",[j.id]);
+ await queue.recover();
  await queue.resolve(u.userId,u.workspaceId,j.id,"discard",true);
  assert.equal((await queue.list(u.userId,u.workspaceId)).find(x=>x.id===j.id).status,"failed");
  }finally{await pool.end();}
