@@ -1,3 +1,4 @@
+import {allowed as sharedAllowed} from "./rate-limit.mjs";
 import {billingSummary} from "./entitlements.mjs";
 import {branding,branded} from "../branding.mjs";
 import {readFile} from "node:fs/promises";
@@ -9,9 +10,9 @@ import {teams} from "./teams.mjs";
 import {accounts} from "./accounts.mjs";
 import {workspaceRepository} from "./workspaces.mjs";
 export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthConfig}={}){
- const exec=execution(pool,{key,fetcher,oauthConfig}),queue=jobs(pool,{key,execution:exec}),team=teams(pool),auth=accounts(pool),repo=workspaceRepository(pool),attempts=new Map();
+ const exec=execution(pool,{key,fetcher,oauthConfig}),queue=jobs(pool,{key,execution:exec}),team=teams(pool),auth=accounts(pool),repo=workspaceRepository(pool);
  const oauth=oauthFlow(pool,{key,execution:exec,auth,config:oauthConfig,fetcher});
- function allowed(ip){const now=Date.now();for(const [key,v] of attempts)if(v.until<=now)attempts.delete(key);let v=attempts.get(ip);if(!v){if(attempts.size>=10000)return false;v={count:0,until:now+windowMs};attempts.set(ip,v);}return ++v.count<=limit;}
+
  return createServer({requestTimeout:10000,headersTimeout:5000},async(req,res)=>{
  const send=(status,data)=>{res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'"});res.end(JSON.stringify(data));};
  const path=req.url,method=req.method;
@@ -21,8 +22,8 @@ export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthCon
  if(method==="GET"&&["/","/saas.js","/saas.css","/oauth-callback.js"].includes(path)){try{const file=path==="/"?"saas.html":path.slice(1);const data=await readFile(new URL("../../public/"+file,import.meta.url));res.writeHead(200,{"Content-Type":file.endsWith(".html")?"text/html; charset=utf-8":file.endsWith(".css")?"text/css":"text/javascript","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});return res.end(data);}catch{return send(500,{error:"Console unavailable"});}}
  const hook=method==="POST"&&/^\/v1\/webhooks\/([a-f0-9-]{36})\/([a-f0-9-]{36})$/.exec(path);
  const entry=method==="POST"&&["/v1/auth/register","/v1/auth/login"].includes(path);
- if((entry||hook)&&!allowed(req.socket.remoteAddress??"unknown"))return send(429,{error:"Too many attempts"});
  try{
+ if((entry||hook)&&!await sharedAllowed(pool,req.socket.remoteAddress??"unknown",limit,windowMs))return send(429,{error:"Too many attempts"});
  const token=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization??"")?.[1];
  const userId=(entry||hook)?null:await auth.validate(token);
  if(!entry&&!hook&&!userId)return send(401,{error:"Unauthorized"});
