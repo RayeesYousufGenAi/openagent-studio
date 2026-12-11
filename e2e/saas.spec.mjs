@@ -52,3 +52,19 @@ test("credential and webhook lifecycle through owner console",async({page})=>{
  await form("Create workflow").getByLabel("name",{exact:true}).fill("Webhook workflow");await form("Create workflow").getByRole("button").click();await form("Create webhook").getByLabel("workflowId").selectOption({label:"Webhook workflow"});await form("Create webhook").getByRole("button").click();await expect(page.locator("#status")).toContainText("secret");
  const hook=JSON.parse(await page.locator("#status").textContent());await form("Rotate or revoke webhook").getByLabel("id",{exact:true}).fill(hook.id);await form("Rotate or revoke webhook").getByLabel("decision").fill("revoke");await form("Rotate or revoke webhook").getByRole("button").click();await expect(page.locator("#status")).toContainText("revoked");
 });
+
+test("owner approval and team invitation controls",async({page,request})=>{
+ const email=randomUUID()+"@example.test",password="long-password-123";
+ await page.goto(base);await page.getByLabel("Email",{exact:true}).fill(email);await page.getByLabel("Password",{exact:true}).fill(password);
+ const response=page.waitForResponse(r=>r.url().endsWith("/v1/auth/register")&&r.status()===201);
+ await page.getByRole("button",{name:"Register",exact:true}).click();const owner=await (await response).json();
+ const form=name=>page.locator("form").filter({has:page.getByRole("button",{name,exact:true})});
+ await form("Create workflow").getByLabel("name",{exact:true}).fill("Approval workflow");await form("Create workflow").getByLabel("definition").fill(JSON.stringify({nodes:[{id:"gate",type:"approval"}]}));await form("Create workflow").getByRole("button").click();
+ await form("Queue execution").getByLabel("workflowId").selectOption({label:"Approval workflow"});await form("Queue execution").getByRole("button").click();await expect(page.locator("#panel-jobs .records")).toContainText("queued");
+ const {jobs}=await import("../src/saas/jobs.mjs"),{execution}=await import("../src/saas/execution.mjs");const key="ab".repeat(32),queue=jobs(pool,{key,execution:execution(pool,{key})});
+ // Drain earlier fixture jobs before this approval.
+ for(let i=0;i<20;i++){if((await queue.approvals(owner.userId,owner.workspaceId)).length)break;if(!await queue.work())break;}
+ const [approval]=await queue.approvals(owner.userId,owner.workspaceId);expect(approval).toBeTruthy();
+ await form("Decide approval").getByLabel("id",{exact:true}).fill(approval.id);await form("Decide approval").getByLabel("decision").fill("approve");await form("Decide approval").getByRole("button").click();await expect(page.locator("#status")).toContainText("approve");
+ await form("Invite member").getByLabel("email").fill(randomUUID()+"@example.test");await form("Invite member").getByLabel("role").fill("viewer");await form("Invite member").getByRole("button").click();await expect(page.locator("#status")).toContainText("token");
+});
