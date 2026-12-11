@@ -9,5 +9,8 @@
   "scripts": {
     "test": "node --test",
     "demo": "node examples/demo.mjs"
+  },
+  "dependencies": {
+    "pg": "8.16.3"
   }
 }
