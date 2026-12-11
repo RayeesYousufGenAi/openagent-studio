@@ -33,6 +33,7 @@ export function execution(pool,{key,fetcher=fetch}={}){
  await c.query("SELECT id FROM workspaces WHERE id=$1 FOR UPDATE",[id]);
  if(jobId){const j=await c.query("UPDATE workspace_jobs SET status=$3 WHERE workspace_id=$1 AND id=$2 AND status='running' AND lease_until>now() AND claim_token=$4 RETURNING id",[id,jobId,status,claimToken]);if(!j.rowCount)throw Error("Job lease lost");}
  const q=await c.query("UPDATE workspace_runs SET status=$3,usage=$4::jsonb,checkpoint=$5 WHERE workspace_id=$1 AND id=$2 AND status='running' AND lease_until>now() RETURNING id",[id,runId,status,JSON.stringify(usage),saved]);if(!q.rowCount)throw Error("Run lease lost");
+ if(resumeId)await c.query("UPDATE workspace_runs SET status=$3,checkpoint=NULL,usage='[]'::jsonb WHERE workspace_id=$1 AND id=$2 AND status='paused'",[id,resumeId,status==="paused"?"completed":status]);
  });
  return {id:runId,status,usage};
  }
