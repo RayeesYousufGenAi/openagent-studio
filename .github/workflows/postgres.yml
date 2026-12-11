@@ -28,7 +28,7 @@ jobs:
           node-version: '22'
       - run: npm install --ignore-scripts
       - run: |
-          for test in test/saas-postgres.test.mjs test/saas-http.test.mjs test/saas-teams.test.mjs test/saas-execution.test.mjs test/saas-jobs.test.mjs test/saas-approvals.test.mjs test/saas-security.test.mjs test/saas-import.test.mjs test/saas-oauth-http.test.mjs test/saas-account-challenges.test.mjs; do
+          for test in test/saas-postgres.test.mjs test/saas-http.test.mjs test/saas-teams.test.mjs test/saas-execution.test.mjs test/saas-jobs.test.mjs test/saas-approvals.test.mjs test/saas-security.test.mjs test/saas-import.test.mjs test/saas-oauth-http.test.mjs test/saas-account-challenges.test.mjs test/saas-sandbox-billing.test.mjs; do
             node --input-type=module -e 'import {connectDatabase} from "./src/saas/db.mjs"; import {migrate} from "./src/saas/migrate.mjs"; const p=await connectDatabase(); await migrate(p); await p.query("DELETE FROM shared_rate_limits"); await p.end();'
             node --test "$test" || exit 1
           done
