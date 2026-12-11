@@ -1,12 +1,13 @@
 import {randomUUID,createHmac} from "node:crypto";
 import {createSeal} from "../seal.mjs";
+import {refreshGoogle} from "./google-tokens.mjs";
 import {createIntegrations} from "./integrations.mjs";
 import {createAI} from "../ai.mjs";
 import {runWorkflow,builtinHandlers} from "../engine.mjs";
 import {summarizeUsage} from "../usage.mjs";
 const keys={openai:"OPENAI_API_KEY",deepseek:"DEEPSEEK_API_KEY",anthropic:"ANTHROPIC_API_KEY",gemini:"GEMINI_API_KEY",github:"GITHUB_TOKEN",google:"GOOGLE_TOKEN",shopify:"SHOPIFY_CREDENTIAL"};
 const deny=()=>{throw Error("Forbidden");};
-export function execution(pool,{key,fetcher=fetch}={}){
+export function execution(pool,{key,fetcher=fetch,oauthConfig}={}){
  if(key!==undefined)createSeal(key);
  function seal(id,provider){if(!key)throw Error("Credential storage disabled");return createSeal(createHmac("sha256",Buffer.from(key,"hex")).update(id+":"+provider).digest("hex"));}
  async function tx(fn){const c=await pool.connect();try{await c.query("BEGIN");const result=await fn(c);await c.query("COMMIT");return result;}catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}}
@@ -15,6 +16,7 @@ export function execution(pool,{key,fetcher=fetch}={}){
  return {
  credentials(user,id){return tx(async c=>{await authorize(c,user,id,managers);return (await c.query("SELECT provider FROM workspace_credentials WHERE workspace_id=$1",[id])).rows;});},
  setCredential(user,id,provider,secret){return tx(async c=>{await authorize(c,user,id,managers);if(!Object.hasOwn(keys,provider)||typeof secret!=="string"||!secret.trim()||secret.length>4096||/[\r\n]/.test(secret))throw Error("Invalid credential");await c.query("INSERT INTO workspace_credentials(workspace_id,provider,ciphertext) VALUES ($1,$2,$3) ON CONFLICT(workspace_id,provider) DO UPDATE SET ciphertext=excluded.ciphertext",[id,provider,seal(id,provider).encode(secret)]);await c.query("INSERT INTO workspace_audit(workspace_id,actor_id,action,target) VALUES ($1,$2,'credential.set',$3)",[id,user,provider]);return {provider};});},
+ setGoogleOAuth(user,id,envelope){return tx(async c=>{await authorize(c,user,id,managers);await c.query("INSERT INTO workspace_credentials(workspace_id,provider,ciphertext) VALUES ($1,\'google\',$2) ON CONFLICT(workspace_id,provider) DO UPDATE SET ciphertext=excluded.ciphertext",[id,seal(id,"google").encode(envelope)]);await c.query("INSERT INTO workspace_audit(workspace_id,actor_id,action,target) VALUES ($1,$2,\'credential.set\',\'google\')",[id,user]);return {provider:"google"};});},
  deleteCredential(user,id,provider){return tx(async c=>{await authorize(c,user,id,managers);if(!Object.hasOwn(keys,provider))throw Error("Invalid provider");await c.query("DELETE FROM workspace_credentials WHERE workspace_id=$1 AND provider=$2",[id,provider]);await c.query("INSERT INTO workspace_audit(workspace_id,actor_id,action,target) VALUES ($1,$2,'credential.delete',$3)",[id,user,provider]);return {status:"deleted"};});},
  runs(user,id){return tx(async c=>{await authorize(c,user,id,readers);return (await c.query("SELECT id,workflow_id,status,usage,created_at FROM workspace_runs WHERE workspace_id=$1 ORDER BY created_at DESC LIMIT 100",[id])).rows;});},
  async usage(user,id){return summarizeUsage(await this.runs(user,id));},
@@ -27,7 +29,7 @@ export function execution(pool,{key,fetcher=fetch}={}){
  if(w.definition.nodes.some(n=>n.type==="approval")&&(!jobId||!key))throw Error("Approval requires encrypted queued execution");
  let checkpoint=null,priorUsage=[];
  if(resumeId){const old=(await c.query("SELECT checkpoint,usage FROM workspace_runs WHERE workspace_id=$1 AND id=$2 AND job_id=$3 AND status='paused'",[id,resumeId,jobId])).rows[0];if(!old)deny();checkpoint=seal(id,"checkpoint:"+resumeId).decode(old.checkpoint);checkpoint.approvedNode=checkpoint.approvalNode;priorUsage=old.usage;}
- const env={OPENAGENT_MAX_AI_CALLS:"5"},q=await c.query("SELECT provider,ciphertext FROM workspace_credentials WHERE workspace_id=$1",[id]);for(const row of q.rows)env[keys[row.provider]]=seal(id,row.provider).decode(row.ciphertext);
+ const env={OPENAGENT_MAX_AI_CALLS:"5"},q=await c.query("SELECT provider,ciphertext FROM workspace_credentials WHERE workspace_id=$1",[id]);for(const row of q.rows){let value=seal(id,row.provider).decode(row.ciphertext);if(row.provider==="google"&&typeof value==="object"){if(w.definition.nodes.some(n=>n.type==="integration"&&n.config?.provider==="google")){const next=await refreshGoogle(value,oauthConfig,fetcher);if(next!==value)await c.query("UPDATE workspace_credentials SET ciphertext=$2 WHERE workspace_id=$1 AND provider=\'google\'",[id,seal(id,"google").encode(next)]);value=next.accessToken;}else continue;}env[keys[row.provider]]=value;}
  const active=await c.query("SELECT count(*)::int AS n FROM workspace_runs WHERE workspace_id=$1 AND status='running'",[id]);if(active.rows[0].n>=2)throw Error("Run limit");
  await c.query("INSERT INTO workspace_runs(workspace_id,id,workflow_id,actor_id,status,job_id,lease_until) VALUES ($1,$2,$3,$4,'running',$5,now()+interval '10 minutes')",[id,runId,workflowId,user,jobId]);return {workflow:w.definition,env,checkpoint,priorUsage};});
  const usage=[...prepared.priorUsage];let status="failed",saved=null;
