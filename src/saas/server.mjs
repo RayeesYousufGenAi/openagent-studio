@@ -1,3 +1,4 @@
+import {sandboxBilling} from "./sandbox-billing.mjs";
 import {accountChallenges} from "./account-challenges.mjs";
 import {allowed as sharedAllowed} from "./rate-limit.mjs";
 import {billingSummary} from "./entitlements.mjs";
@@ -10,7 +11,7 @@ import {execution} from "./execution.mjs";
 import {teams} from "./teams.mjs";
 import {accounts} from "./accounts.mjs";
 import {workspaceRepository} from "./workspaces.mjs";
-export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthConfig,deliverEmail}={}){
+export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthConfig,deliverEmail,sandboxBillingSecret}={}){
  const exec=execution(pool,{key,fetcher,oauthConfig}),queue=jobs(pool,{key,execution:exec}),team=teams(pool),auth=accounts(pool),repo=workspaceRepository(pool);
  const challenges=accountChallenges(pool,{deliver:deliverEmail});
  const oauth=oauthFlow(pool,{key,execution:exec,auth,config:oauthConfig,fetcher});
@@ -23,18 +24,21 @@ export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthCon
  if(method==="GET"&&path==="/health")return send(200,{status:"ok"});
  if(method==="GET"&&["/","/saas.js","/saas.css","/oauth-callback.js"].includes(path)){try{const file=path==="/"?"saas.html":path.slice(1);const data=await readFile(new URL("../../public/"+file,import.meta.url));res.writeHead(200,{"Content-Type":file.endsWith(".html")?"text/html; charset=utf-8":file.endsWith(".css")?"text/css":"text/javascript","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});return res.end(data);}catch{return send(500,{error:"Console unavailable"});}}
  const hook=method==="POST"&&/^\/v1\/webhooks\/([a-f0-9-]{36})\/([a-f0-9-]{36})$/.exec(path);
+ const billing=method==="POST"&&path==="/v1/billing/sandbox/webhook";
+ if(billing&&!sandboxBillingSecret)return send(404,{error:"Not found"});
  const entry=method==="POST"&&["/v1/auth/register","/v1/auth/login","/v1/auth/verify/request","/v1/auth/verify/consume","/v1/auth/reset/request","/v1/auth/reset/consume"].includes(path);
  try{
- if((entry||hook)&&!await sharedAllowed(pool,req.socket.remoteAddress??"unknown",limit,windowMs))return send(429,{error:"Too many attempts"});
+ if((entry||hook||billing)&&!await sharedAllowed(pool,req.socket.remoteAddress??"unknown",limit,windowMs))return send(429,{error:"Too many attempts"});
  const token=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization??"")?.[1];
- const userId=(entry||hook)?null:await auth.validate(token);
- if(!entry&&!hook&&!userId)return send(401,{error:"Unauthorized"});
+ const userId=(entry||hook||billing)?null:await auth.validate(token);
+ if(!entry&&!hook&&!billing&&!userId)return send(401,{error:"Unauthorized"});
  let body={},raw;
  if(method==="POST"){
  if(req.headers["content-type"]?.split(";")[0]!=="application/json")return send(415,{error:"JSON required"});
  const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>65536){send(413,{error:"Body too large"});return;}chunks.push(chunk);}
  raw=Buffer.concat(chunks);try{body=JSON.parse(raw.toString("utf8"));if(!body||typeof body!=="object"||Array.isArray(body))throw Error();}catch{return send(400,{error:"Invalid JSON"});}
  }
+ if(billing){try{return send(200,await sandboxBilling(pool,{secret:sandboxBillingSecret,timestamp:req.headers["x-openagent-timestamp"],signature:req.headers["x-openagent-signature"],raw}));}catch{return send(403,{error:"Billing event denied"});}}
  if(hook){try{return send(202,await queue.webhook(hook[1],hook[2],req.headers["x-openagent-timestamp"],req.headers["x-openagent-signature"],raw,body));}catch(e){return send(e.message==="Replay"?409:403,{error:"Webhook denied"});}}
  if(entry&&/\/auth\/(verify|reset)\/(request|consume)$/.test(path)){const [,purpose,action]=/\/auth\/(verify|reset)\/(request|consume)$/.exec(path);if(action==="request"){if(!deliverEmail)return send(503,{error:"Email delivery unavailable"});try{await challenges.request(body.email,purpose);}catch{}return send(202,{status:"accepted"});}try{return send(200,await challenges.consume(body.token,purpose,body.password));}catch{return send(400,{error:"Invalid challenge"});}}
  if(entry){try{const result=path.endsWith("/register")?await auth.register(body.email,body.password):await auth.login(body.email,body.password);return send(path.endsWith("/register")?201:200,result);}catch{return send(400,{error:"Account request failed"});}}
