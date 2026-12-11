@@ -27,4 +27,4 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --ignore-scripts
-      - run: node --test --test-concurrency=1 test/saas-postgres.test.mjs test/saas-http.test.mjs test/saas-teams.test.mjs
+      - run: node --test --test-concurrency=1 test/saas-postgres.test.mjs test/saas-http.test.mjs test/saas-teams.test.mjs test/saas-execution.test.mjs
