@@ -14,6 +14,20 @@ export function createStore(dir,key=process.env.OPENAGENT_STORAGE_KEY){
  const makeJob=(workflowId,input,source)=>({id:randomUUID(),workflowId,input,source,status:"queued",createdAt:Date.now()});
  const appendJobs=(jobs,added)=>{const next=[...jobs,...added];if(next.length>100)throw Error("Job queue full");return next;};
  return {
+ finalizeExecution(workflow,input,result,{jobId,approvalId}={}){
+ const jobs=state.jobs??[],interrupted=state.interrupted??[];
+ if(jobId&&!jobs.some(j=>j.id===jobId&&j.status==="running"))throw Error("Job not running");
+ if(approvalId&&!interrupted.some(a=>a.id===approvalId))throw Error("Approval not interrupted");
+ let next={...state,jobs:jobs.filter(j=>j.id!==jobId),interrupted:interrupted.filter(a=>a.id!==approvalId)};
+ if(result.status==="paused"){
+ const pending=state.approvals??[];if(pending.length>=20)throw Error("Approval queue full");
+ const item={id:randomUUID(),createdAt:new Date().toISOString(),workflow,input,result};
+ if(Buffer.byteLength(JSON.stringify(item))>1048576)throw Error("Checkpoint too large");
+ next.approvals=[...pending,item];save(next);return item.id;
+ }
+ const item={id:randomUUID(),status:result.status,events:result.events,usage:Object.values(result.outputs??{}).filter(v=>v&&typeof v.provider==="string"&&v.usage).map(v=>({provider:v.provider,model:v.model,inputTokens:v.usage.inputTokens,outputTokens:v.usage.outputTokens})),createdAt:new Date().toISOString()};
+ next.runs=[item,...state.runs].slice(0,100);save(next);
+ },
  claimWebhook(signature,now=Date.now()){if(!/^[a-f0-9]{64}$/.test(signature))throw Error("Invalid signature");const seen=(state.webhooks??[]).filter(x=>x.expires>now);if(seen.some(x=>x.signature===signature))return false;if(seen.length>=10000)throw Error("Replay cache full");save({...state,webhooks:[...seen,{signature,expires:now+600001}]});return true;},
  resolveJob(id,decision){const jobs=state.jobs??[],j=jobs.find(j=>j.id===id&&j.status==="uncertain");if(!j)return false;save({...state,jobs:decision==="retry"?jobs.map(x=>x.id===id?{...x,status:"queued"}:x):jobs.filter(x=>x.id!==id)});return true;},
  markUncertain(id){save({...state,jobs:(state.jobs??[]).map(j=>j.id===id?{...j,status:"uncertain"}:j)});},
