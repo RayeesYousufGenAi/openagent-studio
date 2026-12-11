@@ -11,18 +11,20 @@ export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher}={}){
  const send=(status,data)=>{res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'"});res.end(JSON.stringify(data));};
  const path=req.url,method=req.method;
  if(method==="GET"&&path==="/health")return send(200,{status:"ok"});
+ const hook=method==="POST"&&/^\/v1\/webhooks\/([a-f0-9-]{36})\/([a-f0-9-]{36})$/.exec(path);
  const entry=method==="POST"&&["/v1/auth/register","/v1/auth/login"].includes(path);
- if(entry&&!allowed(req.socket.remoteAddress??"unknown"))return send(429,{error:"Too many attempts"});
+ if((entry||hook)&&!allowed(req.socket.remoteAddress??"unknown"))return send(429,{error:"Too many attempts"});
  try{
  const token=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization??"")?.[1];
- const userId=entry?null:await auth.validate(token);
- if(!entry&&!userId)return send(401,{error:"Unauthorized"});
- let body={};
+ const userId=(entry||hook)?null:await auth.validate(token);
+ if(!entry&&!hook&&!userId)return send(401,{error:"Unauthorized"});
+ let body={},raw;
  if(method==="POST"){
  if(req.headers["content-type"]?.split(";")[0]!=="application/json")return send(415,{error:"JSON required"});
  const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>65536){send(413,{error:"Body too large"});return;}chunks.push(chunk);}
- try{body=JSON.parse(Buffer.concat(chunks).toString("utf8"));if(!body||typeof body!=="object"||Array.isArray(body))throw Error();}catch{return send(400,{error:"Invalid JSON"});}
+ raw=Buffer.concat(chunks);try{body=JSON.parse(raw.toString("utf8"));if(!body||typeof body!=="object"||Array.isArray(body))throw Error();}catch{return send(400,{error:"Invalid JSON"});}
  }
+ if(hook){try{return send(202,await queue.webhook(hook[1],hook[2],req.headers["x-openagent-timestamp"],req.headers["x-openagent-signature"],raw,body));}catch(e){return send(e.message==="Replay"?409:403,{error:"Webhook denied"});}}
  if(entry){try{const result=path.endsWith("/register")?await auth.register(body.email,body.password):await auth.login(body.email,body.password);return send(path.endsWith("/register")?201:200,result);}catch{return send(400,{error:"Account request failed"});}}
  if(method==="POST"&&path==="/v1/auth/logout"){await auth.logout(token);return send(200,{status:"revoked"});}
  if(method==="GET"&&path==="/v1/auth/session")return send(200,{userId});
@@ -50,8 +52,11 @@ export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher}={}){
  }
  }catch(e){return send(e.message==="Forbidden"?403:400,{error:"Execution request denied"});}
  try{
- const j=/^\/v1\/workspaces\/([a-f0-9-]{36})\/(jobs|jobs\/resolve|schedules|schedules\/remove)$/.exec(path);
+ const j=/^\/v1\/workspaces\/([a-f0-9-]{36})\/(jobs|approvals|webhooks|jobs\/resolve|schedules|schedules\/remove)$/.exec(path);
  if(j){const [,id,op]=j;
+ if(method==="GET"&&op==="approvals")return send(200,await queue.approvals(userId,id));
+ if(method==="POST"&&op==="approvals")return send(200,await queue.decide(userId,id,body.id,body.decision));
+ if(method==="POST"&&op==="webhooks")return send(201,await queue.webhookCreate(userId,id,body.workflowId));
  if(method==="POST"&&op==="jobs/resolve")return send(200,await queue.resolve(userId,id,body.id,body.decision,body.confirm));
  if(method==="GET"&&op==="jobs")return send(200,await queue.list(userId,id));
  if(method==="POST"&&op==="jobs")return send(202,await queue.enqueue(userId,id,body.workflowId,body.input));
