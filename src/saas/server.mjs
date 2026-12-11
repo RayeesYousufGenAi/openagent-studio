@@ -50,8 +50,9 @@ export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher}={}){
  }
  }catch(e){return send(e.message==="Forbidden"?403:400,{error:"Execution request denied"});}
  try{
- const j=/^\/v1\/workspaces\/([a-f0-9-]{36})\/(jobs|schedules|schedules\/remove)$/.exec(path);
+ const j=/^\/v1\/workspaces\/([a-f0-9-]{36})\/(jobs|jobs\/resolve|schedules|schedules\/remove)$/.exec(path);
  if(j){const [,id,op]=j;
+ if(method==="POST"&&op==="jobs/resolve")return send(200,await queue.resolve(userId,id,body.id,body.decision,body.confirm));
  if(method==="GET"&&op==="jobs")return send(200,await queue.list(userId,id));
  if(method==="POST"&&op==="jobs")return send(202,await queue.enqueue(userId,id,body.workflowId,body.input));
  if(method==="GET"&&op==="schedules")return send(200,await queue.schedules(userId,id));
