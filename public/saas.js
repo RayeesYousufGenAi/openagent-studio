@@ -31,3 +31,5 @@ async function connectGoogle(w,g){
  await api("workspaces/"+w+"/oauth/finish",{provider:"google",state,code:result.code});if(g===generation){status("Google connected");await refresh();}
  }catch(e){if(g===generation)status(e.message);}finally{clearTimeout(timer);if(listener)window.removeEventListener("message",listener);popup.close();busy=false;}
 }
+
+for(const form of document.querySelectorAll("[data-challenge]"))form.onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;try{await api("auth/"+form.dataset.challenge,Object.fromEntries(new FormData(form)));form.reset();status(form.dataset.challenge.endsWith("/request")?"If eligible, an email will be sent.":"Account request completed. You may sign in.");}catch(e){status(e.message);}finally{busy=false;}};
