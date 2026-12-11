@@ -1,3 +1,4 @@
+import {rotateKey} from "../src/saas/rotate-key.mjs";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID,createHmac} from "node:crypto";
@@ -25,5 +26,10 @@ test("approval checkpoints and transactional webhook replay",{skip:!process.env.
  const results=await Promise.allSettled([queue.webhook(u.workspaceId,hook.id,ts,sig,raw,body),queue.webhook(u.workspaceId,hook.id,ts,sig,raw,body)]);assert.equal(results.filter(x=>x.status==="fulfilled").length,1);
  assert.equal((await queue.work()).status,"paused");
  const [p2]=await queue.approvals(u.userId,u.workspaceId);await queue.decide(u.userId,u.workspaceId,p2.id,"reject");assert.equal(await queue.work(),null);
+ const multi=await repo.create(u.userId,u.workspaceId,"Two gates",{nodes:[{id:"a",type:"approval"},{id:"b",type:"approval",dependsOn:["a"]}]});
+ await queue.enqueue(u.userId,u.workspaceId,multi.id);assert.equal((await queue.work()).status,"paused");
+ const [first]=await queue.approvals(u.userId,u.workspaceId);await queue.decide(u.userId,u.workspaceId,first.id,"approve");assert.equal((await queue.work()).status,"paused");
+ const [second]=await queue.approvals(u.userId,u.workspaceId);assert.notEqual(first.id,second.id);await assert.rejects(queue.decide(u.userId,u.workspaceId,first.id,"approve"),/Forbidden/);await queue.decide(u.userId,u.workspaceId,second.id,"approve");assert.equal((await queue.work()).status,"completed");
+ const rotated=await queue.webhookManage(u.userId,u.workspaceId,hook.id,"rotate");assert.notEqual(rotated.secret,hook.secret);await assert.rejects(queue.webhook(u.workspaceId,hook.id,ts,sig,raw,body),/Forbidden/);await queue.webhookManage(u.userId,u.workspaceId,hook.id,"revoke");
  }finally{await pool.end();}
 });
