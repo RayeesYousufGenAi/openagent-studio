@@ -8,10 +8,10 @@ let pool,server,base;
 test.beforeAll(async()=>{pool=await connectDatabase();await migrate(pool);server=createSaasApi(pool,{key:"ab".repeat(32),limit:100});server.listen(0,"127.0.0.1");await once(server,"listening");base="http://127.0.0.1:"+server.address().port;});
 test.afterAll(async()=>{if(server)await new Promise(r=>server.close(r));if(pool)await pool.end();});
 for(const viewport of [{width:1440,height:900},{width:390,height:844}])test("workspace console "+viewport.width,async({page})=>{
- await page.setViewportSize(viewport);await page.goto(base);const email=randomUUID()+"@example.test";await page.getByLabel("Email",{exact:true}).fill(email);await page.getByLabel("Password",{exact:true}).fill("long-password-123");await page.getByRole("button",{name:"Register",exact:true}).click();await expect(page.getByRole("heading",{name:"Workflows",exact:true})).toBeVisible();
+ await page.setViewportSize(viewport);await page.goto(base);const email=randomUUID()+"@example.test";await page.locator("#login").getByLabel("Email",{exact:true}).fill(email);await page.locator("#login").getByLabel("Password",{exact:true}).fill("long-password-123");await page.getByRole("button",{name:"Register",exact:true}).click();await expect(page.getByRole("heading",{name:"Workflows",exact:true})).toBeVisible();
  await page.getByLabel("New workspace").fill("Second workspace");await page.getByRole("button",{name:"Create workspace",exact:true}).click();await expect(page.locator("#workspace option")).toHaveCount(2);await page.locator("#workspace").selectOption({label:"Second workspace (owner)"});
  const form=page.locator("form").filter({has:page.getByRole("button",{name:"Create workflow",exact:true})});await form.getByLabel("name",{exact:true}).fill("Browser workflow");await form.getByRole("button").click();await expect(page.locator("article").filter({has:page.getByRole("heading",{name:"Workflows",exact:true})}).locator(".records")).toContainText("Browser workflow");
- expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();await page.screenshot({path:"test-results/saas-"+viewport.width+".png",fullPage:true});await page.getByRole("button",{name:"Sign out"}).click();await expect(page.getByRole("button",{name:"Sign in"})).toBeVisible();await page.getByLabel("Email",{exact:true}).fill(email);await page.getByLabel("Password",{exact:true}).fill("long-password-123");await page.getByRole("button",{name:"Sign in"}).click();await expect(page.locator("#workspace option")).toHaveCount(2);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();await page.screenshot({path:"test-results/saas-"+viewport.width+".png",fullPage:true});await page.getByRole("button",{name:"Sign out"}).click();await expect(page.getByRole("button",{name:"Sign in"})).toBeVisible();await page.locator("#login").getByLabel("Email",{exact:true}).fill(email);await page.locator("#login").getByLabel("Password",{exact:true}).fill("long-password-123");await page.getByRole("button",{name:"Sign in"}).click();await expect(page.locator("#workspace option")).toHaveCount(2);
 });
 
 test("viewer controls and server authorization",async({page,request})=>{
@@ -19,13 +19,13 @@ test("viewer controls and server authorization",async({page,request})=>{
  const owner=await register(),viewer=await register();
  const invite=await request.post(base+"/v1/workspaces/"+owner.workspaceId+"/invite",{headers:{Authorization:"Bearer "+owner.token},data:{email:viewer.email,role:"viewer"}});expect(invite.status()).toBe(201);
  const accepted=await request.post(base+"/v1/invitations/accept",{headers:{Authorization:"Bearer "+viewer.token},data:{token:(await invite.json()).token}});expect(accepted.status()).toBe(200);
- await page.goto(base);await page.getByLabel("Email",{exact:true}).fill(viewer.email);await page.getByLabel("Password",{exact:true}).fill(viewer.password);await page.getByRole("button",{name:"Sign in"}).click();await expect(page.locator("#workspace option")).toHaveCount(2);await page.locator("#workspace").selectOption(owner.workspaceId);
+ await page.goto(base);await page.locator("#login").getByLabel("Email",{exact:true}).fill(viewer.email);await page.locator("#login").getByLabel("Password",{exact:true}).fill(viewer.password);await page.getByRole("button",{name:"Sign in"}).click();await expect(page.locator("#workspace option")).toHaveCount(2);await page.locator("#workspace").selectOption(owner.workspaceId);
  await expect(page.getByRole("heading",{name:"Workflows",exact:true})).toBeVisible();await expect(page.getByRole("button",{name:"Create workflow",exact:true})).toHaveCount(0);await expect(page.getByRole("heading",{name:"Credentials",exact:true})).toHaveCount(0);
  const denied=await request.post(base+"/v1/workspaces/"+owner.workspaceId+"/workflows",{headers:{Authorization:"Bearer "+viewer.token},data:{name:"Denied",definition:{nodes:[]}}});expect(denied.status()).toBe(403);
 });
 
 test("logout revokes actual bearer session",async({page,request})=>{
- await page.goto(base);await page.getByLabel("Email",{exact:true}).fill(randomUUID()+"@example.test");await page.getByLabel("Password",{exact:true}).fill("long-password-123");
+ await page.goto(base);await page.locator("#login").getByLabel("Email",{exact:true}).fill(randomUUID()+"@example.test");await page.locator("#login").getByLabel("Password",{exact:true}).fill("long-password-123");
  const response=page.waitForResponse(r=>r.url().endsWith("/v1/auth/register")&&r.status()===201);await page.getByRole("button",{name:"Register",exact:true}).click();const {token}=await (await response).json();
  await expect(page.getByRole("heading",{name:"Workflows",exact:true})).toBeVisible();
  const headers={Authorization:"Bearer "+token};expect((await request.get(base+"/v1/auth/session",{headers})).status()).toBe(200);
@@ -34,7 +34,7 @@ test("logout revokes actual bearer session",async({page,request})=>{
 });
 
 test("owner workflow selector, execution and schedule lifecycle",async({page})=>{
- await page.goto(base);await page.getByLabel("Email",{exact:true}).fill(randomUUID()+"@example.test");await page.getByLabel("Password",{exact:true}).fill("long-password-123");await page.getByRole("button",{name:"Register",exact:true}).click();
+ await page.goto(base);await page.locator("#login").getByLabel("Email",{exact:true}).fill(randomUUID()+"@example.test");await page.locator("#login").getByLabel("Password",{exact:true}).fill("long-password-123");await page.getByRole("button",{name:"Register",exact:true}).click();
  const form=name=>page.locator("form").filter({has:page.getByRole("button",{name,exact:true})});
  await form("Create workflow").getByLabel("name",{exact:true}).fill("Selector workflow");await form("Create workflow").getByRole("button").click();
  await expect(form("Run now").getByLabel("workflowId").locator("option")).toHaveCount(2);await form("Run now").getByLabel("workflowId").selectOption({label:"Selector workflow"});await form("Run now").getByRole("button").click();
@@ -45,7 +45,7 @@ test("owner workflow selector, execution and schedule lifecycle",async({page})=>
 });
 
 test("credential and webhook lifecycle through owner console",async({page})=>{
- await page.goto(base);await page.getByLabel("Email",{exact:true}).fill(randomUUID()+"@example.test");await page.getByLabel("Password",{exact:true}).fill("long-password-123");await page.getByRole("button",{name:"Register",exact:true}).click();
+ await page.goto(base);await page.locator("#login").getByLabel("Email",{exact:true}).fill(randomUUID()+"@example.test");await page.locator("#login").getByLabel("Password",{exact:true}).fill("long-password-123");await page.getByRole("button",{name:"Register",exact:true}).click();
  const form=name=>page.locator("form").filter({has:page.getByRole("button",{name,exact:true})});
  await form("Save credential").getByLabel("provider").fill("openai");await form("Save credential").getByLabel("secret").fill("test-only-secret");await form("Save credential").getByRole("button").click();await expect(page.locator("#panel-credentials .records")).toContainText("openai");await expect(page.locator("#panel-credentials .records")).not.toContainText("test-only-secret");
  await form("Delete credential").getByLabel("provider").fill("openai");await form("Delete credential").getByRole("button").click();await expect(page.locator("#panel-credentials .records")).toContainText("No records yet");
@@ -55,7 +55,7 @@ test("credential and webhook lifecycle through owner console",async({page})=>{
 
 test("owner approval and team invitation controls",async({page,request})=>{
  const email=randomUUID()+"@example.test",password="long-password-123";
- await page.goto(base);await page.getByLabel("Email",{exact:true}).fill(email);await page.getByLabel("Password",{exact:true}).fill(password);
+ await page.goto(base);await page.locator("#login").getByLabel("Email",{exact:true}).fill(email);await page.locator("#login").getByLabel("Password",{exact:true}).fill(password);
  const response=page.waitForResponse(r=>r.url().endsWith("/v1/auth/register")&&r.status()===201);
  await page.getByRole("button",{name:"Register",exact:true}).click();const owner=await (await response).json();
  const form=name=>page.locator("form").filter({has:page.getByRole("button",{name,exact:true})});
@@ -74,3 +74,5 @@ test("OAuth callback strips authorization query and relays to opener",async({pag
  const opened=page.waitForEvent("popup");await page.evaluate(()=>window.open("/oauth/google/callback?state=fixture-state&code=fixture-code","_blank"));const popup=await opened;
  await expect(popup).toHaveURL(base+"/oauth/google/callback");await expect.poll(()=>page.evaluate(()=>window.callbackResult)).toEqual({type:"openagent-google-oauth",state:"fixture-state",code:"fixture-code",error:false});await popup.close();
 });
+
+test("account recovery forms are accessible and submit safely",async({page})=>{await page.goto(base);await page.getByText("Verify email or recover password",{exact:true}).click();const form=page.locator('[data-challenge="reset/request"]');await form.getByLabel("Email",{exact:true}).fill("unknown@example.test");await page.route("**/v1/auth/reset/request",route=>route.fulfill({status:202,contentType:"application/json",body:'{"status":"accepted"}'}));await form.getByRole("button",{name:"Request password reset"}).click();await expect(page.locator("#status")).toContainText("If eligible");await expect(form.getByLabel("Email",{exact:true})).toHaveValue("");});
