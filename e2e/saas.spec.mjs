@@ -13,3 +13,13 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}])test("wor
  const form=page.locator("form").filter({has:page.getByRole("button",{name:"Create workflow",exact:true})});await form.getByLabel("name",{exact:true}).fill("Browser workflow");await form.getByRole("button").click();await expect(page.locator("article").filter({has:page.getByRole("heading",{name:"Workflows",exact:true})}).locator("pre")).toContainText("Browser workflow");
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();await page.screenshot({path:"test-results/saas-"+viewport.width+".png",fullPage:true});await page.getByRole("button",{name:"Sign out"}).click();await expect(page.getByRole("button",{name:"Sign in"})).toBeVisible();await page.getByLabel("Email",{exact:true}).fill(email);await page.getByLabel("Password",{exact:true}).fill("long-password-123");await page.getByRole("button",{name:"Sign in"}).click();await expect(page.locator("#workspace option")).toHaveCount(2);
 });
+
+test("viewer controls and server authorization",async({page,request})=>{
+ const register=async()=>{const email=randomUUID()+"@example.test",password="long-password-123";const res=await request.post(base+"/v1/auth/register",{data:{email,password}});expect(res.status()).toBe(201);return {...await res.json(),email,password};};
+ const owner=await register(),viewer=await register();
+ const invite=await request.post(base+"/v1/workspaces/"+owner.workspaceId+"/invite",{headers:{Authorization:"Bearer "+owner.token},data:{email:viewer.email,role:"viewer"}});expect(invite.status()).toBe(201);
+ const accepted=await request.post(base+"/v1/invitations/accept",{headers:{Authorization:"Bearer "+viewer.token},data:{token:(await invite.json()).token}});expect(accepted.status()).toBe(200);
+ await page.goto(base);await page.getByLabel("Email",{exact:true}).fill(viewer.email);await page.getByLabel("Password",{exact:true}).fill(viewer.password);await page.getByRole("button",{name:"Sign in"}).click();await expect(page.locator("#workspace option")).toHaveCount(2);await page.locator("#workspace").selectOption(owner.workspaceId);
+ await expect(page.getByRole("heading",{name:"Workflows",exact:true})).toBeVisible();await expect(page.getByRole("button",{name:"Create workflow",exact:true})).toHaveCount(0);await expect(page.getByRole("heading",{name:"Credentials",exact:true})).toHaveCount(0);
+ const denied=await request.post(base+"/v1/workspaces/"+owner.workspaceId+"/workflows",{headers:{Authorization:"Bearer "+viewer.token},data:{name:"Denied",definition:{nodes:[]}}});expect(denied.status()).toBe(403);
+});
