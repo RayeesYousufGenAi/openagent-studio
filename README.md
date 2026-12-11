@@ -1,5 +1,7 @@
 # OpenAgent Studio
 
+**Created by Rayees Yousuf.**
+
 Self-hosted visual AI workflow automation. Developer preview, single-process local workspace.
 
 ## Features
