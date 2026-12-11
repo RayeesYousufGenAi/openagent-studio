@@ -92,3 +92,22 @@ test("real browser verification and recovery with mocked email",async({page,requ
  expect((await request.get(base+"/v1/auth/session",{headers:{authorization:"Bearer "+token}})).status()).toBe(401);
  await page.locator("#login").getByLabel("Email",{exact:true}).fill(email);await page.locator("#login").getByLabel("Password",{exact:true}).fill(next);await page.getByRole("button",{name:"Sign in",exact:true}).click();await expect(page.getByRole("heading",{name:"Workflows",exact:true})).toBeVisible();
 });
+
+test("restricted account can verify and enter workspace",async({page})=>{
+ const mail=[],restricted=createSaasApi(pool,{key:"ab".repeat(32),limit:1000,requireVerifiedEmail:true,deliverEmail:async m=>mail.push(m)});
+ restricted.listen(0,"127.0.0.1");await once(restricted,"listening");
+ try{
+ const email=randomUUID()+"@example.test";await page.goto("http://127.0.0.1:"+restricted.address().port);
+ await page.locator("#login").getByLabel("Email",{exact:true}).fill(email);
+ await page.locator("#login").getByLabel("Password",{exact:true}).fill("long-password-123");
+ await page.getByRole("button",{name:"Register",exact:true}).click();
+ await expect(page.locator("#status")).toContainText("Email verification required");
+ await expect(page.locator("#studio")).toBeHidden();await expect(page.locator("#login")).toBeHidden();
+ const request=page.locator('[data-challenge="verify/request"]');
+ await request.getByLabel("Email",{exact:true}).fill(email);await request.getByRole("button").click();
+ await expect(page.locator("#status")).toContainText("If eligible");
+ expect(mail).toHaveLength(1);
+ const consume=page.locator('[data-challenge="verify/consume"]');await consume.getByLabel("Verification token").fill(mail[0].token);await consume.getByRole("button").click();
+ await expect(page.getByRole("heading",{name:"Workflows",exact:true})).toBeVisible();
+ }finally{await new Promise(resolve=>restricted.close(resolve));}
+});
