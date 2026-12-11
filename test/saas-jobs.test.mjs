@@ -22,5 +22,11 @@ test("durable encrypted queue and recovery",{skip:!process.env.OPENAGENT_DATABAS
  await pool.query("UPDATE workspace_schedules SET next_at=now()-interval '1 second' WHERE id=$1",[s.id]);
  assert.ok(await queue.tick());assert.equal((await queue.work()).status,"completed");
  assert.equal((await queue.list(u.userId,u.workspaceId)).length,2);
+ const linked=(await pool.query("SELECT r.status AS run_status,j.status AS job_status FROM workspace_runs r JOIN workspace_jobs j ON j.workspace_id=r.workspace_id AND j.id=r.job_id WHERE r.workspace_id=$1",[u.workspaceId])).rows;
+ assert.deepEqual(linked,[{run_status:"completed",job_status:"completed"}]);
+ await assert.rejects(queue.resolve(v.userId,u.workspaceId,j.id,"retry",true),/Forbidden/);
+ await assert.rejects(queue.resolve(u.userId,u.workspaceId,j.id,"retry",false),/Confirmation/);
+ await queue.resolve(u.userId,u.workspaceId,j.id,"discard",true);
+ assert.equal((await queue.list(u.userId,u.workspaceId)).find(x=>x.id===j.id).status,"failed");
  }finally{await pool.end();}
 });
