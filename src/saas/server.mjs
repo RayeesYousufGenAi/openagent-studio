@@ -1,4 +1,5 @@
 import {sandboxBilling} from "./sandbox-billing.mjs";
+import {parseBetaLimits,verifyInviteCode,publicBetaSummary} from "./beta-limits.mjs";
 import {accountChallenges} from "./account-challenges.mjs";
 import {allowed as sharedAllowed} from "./rate-limit.mjs";
 import {billingSummary} from "./entitlements.mjs";
@@ -22,7 +23,7 @@ export function clientAddress(req,trustProxy=false){
  }
  return req.socket?.remoteAddress??"unknown";
 }
-export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthConfig,deliverEmail,sandboxBillingSecret,requireVerifiedEmail=false,trustProxy=false,logger=()=>{}}={}){
+export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthConfig,deliverEmail,sandboxBillingSecret,requireVerifiedEmail=false,trustProxy=false,betaLimits=null,logger=()=>{}}={}){
  const exec=execution(pool,{key,fetcher,oauthConfig}),queue=jobs(pool,{key,execution:exec}),team=teams(pool),auth=accounts(pool),repo=workspaceRepository(pool);
  if(requireVerifiedEmail&&typeof deliverEmail!=="function")throw Error("Verified email enforcement requires delivery configuration");
  const challenges=accountChallenges(pool,{deliver:deliverEmail});
@@ -34,6 +35,7 @@ export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthCon
  res.once('finish',()=>{try{logger({event:'http_request',method:['GET','POST'].includes(method)?method:'OTHER',status:res.statusCode,durationMs:Date.now()-start});}catch{}});
  if(method==="GET"&&pathname==="/oauth/google/callback"){res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Permissions-Policy":"camera=(), microphone=(), geolocation=()","X-Robots-Tag":"noindex, nofollow","Content-Security-Policy":"default-src 'none'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'"});return res.end('<!doctype html><html><head><title>OAuth callback</title></head><body>Returning authorization…<script src="/oauth-callback.js"></script></body></html>');}
  if(method==="GET"&&pathname==="/v1/branding")return send(200,branding);
+ if(method==="GET"&&pathname==="/v1/beta-limits")return send(200,publicBetaSummary(betaLimits));
  if(method==="GET"&&pathname==="/health")return send(200,{status:"ok"});
  if(method==="GET"&&pathname==="/ready"){try{await pool.query("SELECT 1");return send(200,{status:"ready"});}catch{return send(503,{status:"unavailable"});}}
  if(method==="GET"&&["/","/saas.js","/saas.css","/oauth-callback.js","/beta","/beta.css","/privacy","/terms","/guide","/guide.js","/favicon.svg","/robots.txt","/sitemap.xml"].includes(pathname)){try{const file=pathname==="/"?"saas.html":["/beta","/privacy","/terms","/guide"].includes(pathname)?pathname.slice(1)+".html":pathname.slice(1);const data=await readFile(new URL("../../public/"+file,import.meta.url));const contentType=file.endsWith(".html")?"text/html; charset=utf-8":file.endsWith(".css")?"text/css":file.endsWith(".js")?"text/javascript":file.endsWith(".svg")?"image/svg+xml":file.endsWith(".xml")?"application/xml; charset=utf-8":"text/plain; charset=utf-8";res.writeHead(200,{"Content-Type":contentType,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","Permissions-Policy":"camera=(), microphone=(), geolocation=()","X-Robots-Tag":"noindex, nofollow","Content-Security-Policy":"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});return res.end(data);}catch{return send(500,{error:"Console unavailable"});}}
@@ -56,12 +58,12 @@ export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthCon
  if(billing){try{return send(200,await sandboxBilling(pool,{secret:sandboxBillingSecret,timestamp:req.headers["x-openagent-timestamp"],signature:req.headers["x-openagent-signature"],raw}));}catch{return send(403,{error:"Billing event denied"});}}
  if(hook){try{return send(202,await queue.webhook(hook[1],hook[2],req.headers["x-openagent-timestamp"],req.headers["x-openagent-signature"],raw,body));}catch(e){return send(e.message==="Replay"?409:403,{error:"Webhook denied"});}}
  if(entry&&/\/auth\/(verify|reset)\/(request|consume)$/.test(path)){const [,purpose,action]=/\/auth\/(verify|reset)\/(request|consume)$/.exec(path);if(action==="request"){if(!deliverEmail)return send(503,{error:"Email delivery unavailable"});try{await challenges.request(body.email,purpose);}catch{}return send(202,{status:"accepted"});}try{return send(200,await challenges.consume(body.token,purpose,body.password));}catch{return send(400,{error:"Invalid challenge"});}}
- if(entry){try{const result=path.endsWith("/register")?await auth.register(body.email,body.password):await auth.login(body.email,body.password);return send(path.endsWith("/register")?201:200,result);}catch{return send(400,{error:"Account request failed"});}}
+ if(entry){try{if(path.endsWith("/register")){if(betaLimits?.inviteCode&&!verifyInviteCode(betaLimits.inviteCode,body.inviteCode))return send(403,{error:"Valid beta invite code required"});if(betaLimits?.maxUsers){const uq=await pool.query("SELECT count(*)::int AS count FROM users");if((uq.rows[0]?.count??0)>=betaLimits.maxUsers)return send(403,{error:"Beta user capacity reached"});}}const result=path.endsWith("/register")?await auth.register(body.email,body.password):await auth.login(body.email,body.password);return send(path.endsWith("/register")?201:200,result);}catch{return send(400,{error:"Account request failed"});}}
  if(method==="POST"&&path==="/v1/auth/logout"){await auth.logout(token);return send(200,{status:"revoked"});}
  if(method==="GET"&&path==="/v1/auth/session")return send(200,{userId});
  if(method==="GET"&&path==="/v1/workspaces"){const q=await pool.query("SELECT w.id,w.name,m.role FROM workspaces w JOIN memberships m ON m.workspace_id=w.id WHERE m.user_id=$1",[userId]);return send(200,q.rows);}
  try{
- if(method==="POST"&&path==="/v1/workspaces")return send(201,await team.create(userId,body.name));
+ if(method==="POST"&&path==="/v1/workspaces"){if(betaLimits?.maxWorkspacesPerUser){const wq=await pool.query("SELECT count(*)::int AS count FROM memberships WHERE user_id=$1 AND role='owner'",[userId]);if((wq.rows[0]?.count??0)>=betaLimits.maxWorkspacesPerUser)return send(403,{error:"Workspace limit reached"});}return send(201,await team.create(userId,body.name));}
  if(method==="POST"&&path==="/v1/invitations/accept")return send(200,await team.accept(userId,body.token));
  const t=/^\/v1\/workspaces\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/(rename|members|invite|membership|audit)$/.exec(path);
  if(t){const [,id,op]=t;
@@ -95,14 +97,14 @@ export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthCon
  if(method==="POST"&&op==="webhooks")return send(201,await queue.webhookCreate(userId,id,body.workflowId));
  if(method==="POST"&&op==="jobs/resolve")return send(200,await queue.resolve(userId,id,body.id,body.decision,body.confirm));
  if(method==="GET"&&op==="jobs")return send(200,await queue.list(userId,id));
- if(method==="POST"&&op==="jobs")return send(202,await queue.enqueue(userId,id,body.workflowId,body.input));
+ if(method==="POST"&&op==="jobs"){if(betaLimits?.maxConcurrentJobsPerWorkspace){const jq=await pool.query("SELECT count(*)::int AS count FROM workspace_jobs WHERE workspace_id=$1 AND status IN ('queued','running')",[id]);if((jq.rows[0]?.count??0)>=betaLimits.maxConcurrentJobsPerWorkspace)return send(429,{error:"Concurrent execution limit reached"});}return send(202,await queue.enqueue(userId,id,body.workflowId,body.input));}
  if(method==="GET"&&op==="schedules")return send(200,await queue.schedules(userId,id));
  if(method==="POST"&&op==="schedules")return send(201,await queue.schedule(userId,id,body.workflowId,body.intervalMs));
  if(method==="POST"&&op==="schedules/remove")return send(200,await queue.removeSchedule(userId,id,body.id));
  }
  }catch(e){return send(e.message==="Forbidden"?403:400,{error:"Queue request denied"});}
  const match=/^\/v1\/workspaces\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/workflows$/.exec(path);
- if(match){const id=match[1];if(method==="GET")return send(200,(await repo.list(userId,id)).map(branded));if(method==="POST"){try{return send(201,await repo.create(userId,id,body.name,body.definition));}catch(e){return send(e.message==="Forbidden"?403:400,{error:"Workflow request denied"});}}}
+ if(match){const id=match[1];if(method==="GET")return send(200,(await repo.list(userId,id)).map(branded));if(method==="POST"){try{if(betaLimits?.maxNodesPerWorkflow&&Array.isArray(body.definition?.nodes)&&body.definition.nodes.length>betaLimits.maxNodesPerWorkflow)return send(400,{error:"Workflow exceeds beta node limit"});if(betaLimits?.maxWorkflowsPerWorkspace){const wfq=await pool.query("SELECT count(*)::int AS count FROM workspace_workflows WHERE workspace_id=$1",[id]);if((wfq.rows[0]?.count??0)>=betaLimits.maxWorkflowsPerWorkspace)return send(403,{error:"Workflow limit reached"});}return send(201,await repo.create(userId,id,body.name,body.definition));}catch(e){return send(e.message==="Forbidden"?403:400,{error:"Workflow request denied"});}}}
  return send(404,{error:"Not found"});
  }catch{return send(500,{error:"Request failed"});}
  });
