@@ -81,8 +81,11 @@ Both images have independent vulnerability scans and non-root checks. GitHub Act
 ## Documentation and release
 
 - [Beta release candidate and mandatory acceptance gates](docs/BETA-RELEASE-CANDIDATE.md)
+- [Deployment, monitoring and recovery guide](docs/DEPLOYMENT.md)
+- [Environment template](.env.example) and [SaaS Compose template](compose.saas.yaml)
 - [API documentation](docs/API.md)
 - [Roadmap](docs/ROADMAP.md)
+- [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 - [Historical Phase 7 acceptance](docs/PHASE-7-ACCEPTANCE.md)
 
 ## Limitations

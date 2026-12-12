@@ -1,0 +1,4 @@
+# OpenAgent Studio — Pre-release beta protection
+# Keep Disallow: / until public launch is explicitly approved by Rayees Yousuf.
+User-agent: *
+Disallow: /

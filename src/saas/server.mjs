@@ -11,27 +11,38 @@ import {execution} from "./execution.mjs";
 import {teams} from "./teams.mjs";
 import {accounts} from "./accounts.mjs";
 import {workspaceRepository} from "./workspaces.mjs";
-export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthConfig,deliverEmail,sandboxBillingSecret,requireVerifiedEmail=false,logger=()=>{}}={}){
+export function clientAddress(req,trustProxy=false){
+ if(trustProxy){
+  const forwarded=req.headers["x-forwarded-for"];
+  if(typeof forwarded==="string"){
+   const parts=forwarded.split(",");
+   const last=parts[parts.length-1]?.trim();
+   if(last&&last.length<=64&&!/[\s\r\n]/.test(last))return last;
+  }
+ }
+ return req.socket?.remoteAddress??"unknown";
+}
+export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthConfig,deliverEmail,sandboxBillingSecret,requireVerifiedEmail=false,trustProxy=false,logger=()=>{}}={}){
  const exec=execution(pool,{key,fetcher,oauthConfig}),queue=jobs(pool,{key,execution:exec}),team=teams(pool),auth=accounts(pool),repo=workspaceRepository(pool);
  if(requireVerifiedEmail&&typeof deliverEmail!=="function")throw Error("Verified email enforcement requires delivery configuration");
  const challenges=accountChallenges(pool,{deliver:deliverEmail});
  const oauth=oauthFlow(pool,{key,execution:exec,auth,config:oauthConfig,fetcher});
 
  return createServer({requestTimeout:10000,headersTimeout:5000},async(req,res)=>{
- const send=(status,data)=>{res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'"});res.end(JSON.stringify(data));};
- const path=req.url,method=req.method,start=Date.now();
+ const send=(status,data)=>{res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","Permissions-Policy":"camera=(), microphone=(), geolocation=()","X-Robots-Tag":"noindex, nofollow","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'"});res.end(JSON.stringify(data));};
+ const path=req.url,pathname=path.split("?")[0],method=req.method,start=Date.now();
  res.once('finish',()=>{try{logger({event:'http_request',method:['GET','POST'].includes(method)?method:'OTHER',status:res.statusCode,durationMs:Date.now()-start});}catch{}});
- if(method==="GET"&&path.split("?")[0]==="/oauth/google/callback"){res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'"});return res.end('<!doctype html><html><head><title>OAuth callback</title></head><body>Returning authorization…<script src="/oauth-callback.js"></script></body></html>');}
- if(method==="GET"&&path==="/v1/branding")return send(200,branding);
- if(method==="GET"&&path==="/health")return send(200,{status:"ok"});
- if(method==="GET"&&path==="/ready"){try{await pool.query("SELECT 1");return send(200,{status:"ready"});}catch{return send(503,{status:"unavailable"});}}
- if(method==="GET"&&["/","/saas.js","/saas.css","/oauth-callback.js","/beta","/beta.css","/privacy","/terms","/guide","/guide.js"].includes(path)){try{const file=path==="/"?"saas.html":["/beta","/privacy","/terms","/guide"].includes(path)?path.slice(1)+".html":path.slice(1);const data=await readFile(new URL("../../public/"+file,import.meta.url));res.writeHead(200,{"Content-Type":file.endsWith(".html")?"text/html; charset=utf-8":file.endsWith(".css")?"text/css":"text/javascript","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});return res.end(data);}catch{return send(500,{error:"Console unavailable"});}}
+ if(method==="GET"&&pathname==="/oauth/google/callback"){res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Permissions-Policy":"camera=(), microphone=(), geolocation=()","X-Robots-Tag":"noindex, nofollow","Content-Security-Policy":"default-src 'none'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'"});return res.end('<!doctype html><html><head><title>OAuth callback</title></head><body>Returning authorization…<script src="/oauth-callback.js"></script></body></html>');}
+ if(method==="GET"&&pathname==="/v1/branding")return send(200,branding);
+ if(method==="GET"&&pathname==="/health")return send(200,{status:"ok"});
+ if(method==="GET"&&pathname==="/ready"){try{await pool.query("SELECT 1");return send(200,{status:"ready"});}catch{return send(503,{status:"unavailable"});}}
+ if(method==="GET"&&["/","/saas.js","/saas.css","/oauth-callback.js","/beta","/beta.css","/privacy","/terms","/guide","/guide.js","/favicon.svg","/robots.txt","/sitemap.xml"].includes(pathname)){try{const file=pathname==="/"?"saas.html":["/beta","/privacy","/terms","/guide"].includes(pathname)?pathname.slice(1)+".html":pathname.slice(1);const data=await readFile(new URL("../../public/"+file,import.meta.url));const contentType=file.endsWith(".html")?"text/html; charset=utf-8":file.endsWith(".css")?"text/css":file.endsWith(".js")?"text/javascript":file.endsWith(".svg")?"image/svg+xml":file.endsWith(".xml")?"application/xml; charset=utf-8":"text/plain; charset=utf-8";res.writeHead(200,{"Content-Type":contentType,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","Permissions-Policy":"camera=(), microphone=(), geolocation=()","X-Robots-Tag":"noindex, nofollow","Content-Security-Policy":"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});return res.end(data);}catch{return send(500,{error:"Console unavailable"});}}
  const hook=method==="POST"&&/^\/v1\/webhooks\/([a-f0-9-]{36})\/([a-f0-9-]{36})$/.exec(path);
  const billing=method==="POST"&&path==="/v1/billing/sandbox/webhook";
  if(billing&&!sandboxBillingSecret)return send(404,{error:"Not found"});
  const entry=method==="POST"&&["/v1/auth/register","/v1/auth/login","/v1/auth/verify/request","/v1/auth/verify/consume","/v1/auth/reset/request","/v1/auth/reset/consume"].includes(path);
  try{
- if((entry||hook||billing)&&!await sharedAllowed(pool,req.socket.remoteAddress??"unknown",limit,windowMs))return send(429,{error:"Too many attempts"});
+ if((entry||hook||billing)&&!await sharedAllowed(pool,clientAddress(req,trustProxy),limit,windowMs))return send(429,{error:"Too many attempts"});
  const token=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization??"")?.[1];
  const userId=(entry||hook||billing)?null:await auth.validate(token);
  if(!entry&&!hook&&!billing&&!userId)return send(401,{error:"Unauthorized"});
