@@ -9,7 +9,8 @@
   },
   "scripts": {
     "test": "node --test",
-    "demo": "node examples/demo.mjs"
+    "demo": "node examples/demo.mjs",
+    "preflight": "node ops/preflight.mjs"
   },
   "dependencies": {
     "pg": "8.16.3"
