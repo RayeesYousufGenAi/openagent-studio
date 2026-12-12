@@ -15,8 +15,9 @@ export function clientAddress(req,trustProxy=false){
  if(trustProxy){
   const forwarded=req.headers["x-forwarded-for"];
   if(typeof forwarded==="string"){
-   const first=forwarded.split(",")[0]?.trim();
-   if(first&&first.length<=64&&!/[\s\r\n]/.test(first))return first;
+   const parts=forwarded.split(",");
+   const last=parts[parts.length-1]?.trim();
+   if(last&&last.length<=64&&!/[\s\r\n]/.test(last))return last;
   }
  }
  return req.socket?.remoteAddress??"unknown";
@@ -35,7 +36,7 @@ export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthCon
  if(method==="GET"&&pathname==="/v1/branding")return send(200,branding);
  if(method==="GET"&&pathname==="/health")return send(200,{status:"ok"});
  if(method==="GET"&&pathname==="/ready"){try{await pool.query("SELECT 1");return send(200,{status:"ready"});}catch{return send(503,{status:"unavailable"});}}
- if(method==="GET"&&["/","/saas.js","/saas.css","/oauth-callback.js","/beta","/beta.css","/privacy","/terms","/guide","/guide.js"].includes(pathname)){try{const file=pathname==="/"?"saas.html":["/beta","/privacy","/terms","/guide"].includes(pathname)?pathname.slice(1)+".html":pathname.slice(1);const data=await readFile(new URL("../../public/"+file,import.meta.url));res.writeHead(200,{"Content-Type":file.endsWith(".html")?"text/html; charset=utf-8":file.endsWith(".css")?"text/css":"text/javascript","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","Permissions-Policy":"camera=(), microphone=(), geolocation=()","X-Robots-Tag":"noindex, nofollow","Content-Security-Policy":"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});return res.end(data);}catch{return send(500,{error:"Console unavailable"});}}
+ if(method==="GET"&&["/","/saas.js","/saas.css","/oauth-callback.js","/beta","/beta.css","/privacy","/terms","/guide","/guide.js","/favicon.svg","/robots.txt","/sitemap.xml"].includes(pathname)){try{const file=pathname==="/"?"saas.html":["/beta","/privacy","/terms","/guide"].includes(pathname)?pathname.slice(1)+".html":pathname.slice(1);const data=await readFile(new URL("../../public/"+file,import.meta.url));const contentType=file.endsWith(".html")?"text/html; charset=utf-8":file.endsWith(".css")?"text/css":file.endsWith(".js")?"text/javascript":file.endsWith(".svg")?"image/svg+xml":file.endsWith(".xml")?"application/xml; charset=utf-8":"text/plain; charset=utf-8";res.writeHead(200,{"Content-Type":contentType,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","Permissions-Policy":"camera=(), microphone=(), geolocation=()","X-Robots-Tag":"noindex, nofollow","Content-Security-Policy":"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});return res.end(data);}catch{return send(500,{error:"Console unavailable"});}}
  const hook=method==="POST"&&/^\/v1\/webhooks\/([a-f0-9-]{36})\/([a-f0-9-]{36})$/.exec(path);
  const billing=method==="POST"&&path==="/v1/billing/sandbox/webhook";
  if(billing&&!sandboxBillingSecret)return send(404,{error:"Not found"});

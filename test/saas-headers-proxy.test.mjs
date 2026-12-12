@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createSaasApi, clientAddress } from "../src/saas/server.mjs";
 
-test("clientAddress respects trustProxy only when explicitly enabled", () => {
+test("clientAddress respects trustProxy only when explicitly enabled and resists XFF spoofing", () => {
   const req = {
-    headers: { "x-forwarded-for": "203.0.113.10, 10.0.0.1" },
+    headers: { "x-forwarded-for": "198.51.100.99, 203.0.113.10" },
     socket: { remoteAddress: "127.0.0.1" }
   };
   assert.equal(clientAddress(req, false), "127.0.0.1");
@@ -31,6 +31,18 @@ test("SaaS server sets security headers and handles query params on static route
     assert.equal(beta.status, 200);
     assert.equal(beta.headers.get("x-frame-options"), "DENY");
     assert.match(beta.headers.get("x-robots-tag") ?? "", /noindex/);
+
+    const favicon = await fetch(`http://127.0.0.1:${port}/favicon.svg`);
+    assert.equal(favicon.status, 200);
+    assert.equal(favicon.headers.get("content-type"), "image/svg+xml");
+
+    const robots = await fetch(`http://127.0.0.1:${port}/robots.txt`);
+    assert.equal(robots.status, 200);
+    assert.match(await robots.text(), /Disallow: \//);
+
+    const sitemap = await fetch(`http://127.0.0.1:${port}/sitemap.xml`);
+    assert.equal(sitemap.status, 200);
+    assert.match(sitemap.headers.get("content-type") ?? "", /application\/xml/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
