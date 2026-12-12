@@ -117,8 +117,11 @@ Requires OPENAGENT_DATABASE_URL. Open http://127.0.0.1:3001 for the workspace or
 | OPENAGENT_EMAIL_FROM | Verified sender address; required together with email API key |
 | OPENAGENT_SAAS_HOST | Bind address; defaults to loopback |
 | PORT | SaaS port; defaults to 3001 |
+| OPENAGENT_TRUST_PROXY | Set to `1` behind a trusted reverse proxy for rate limiting |
+| OPENAGENT_BETA_INVITE_CODE | Optional invite code required on registration |
+| OPENAGENT_BETA_MAX_* | Optional server-side caps (`USERS`, `WORKSPACES_PER_USER`, `WORKFLOWS`, `NODES`, `CONCURRENT_JOBS`) |
 
-Do not include SSL override parameters in the database URL when using verify-full. Configuring both email values enables mandatory email verification. Never commit credentials or expose preview mode publicly.
+Do not include SSL override parameters in the database URL when using verify-full. Configuring both email values enables mandatory email verification. Run `npm run preflight` to validate candidate production settings offline. Never commit credentials or expose preview mode publicly.
 
 ## Docker and validation
 
@@ -133,14 +136,14 @@ Both images have independent vulnerability scans and non-root checks. GitHub Act
 
 | Validation | Evidence |
 | --- | --- |
-| Standard CI | [GitHub Actions](https://github.com/RayeesYousufGenAi/openagent-studio/actions) |
-| PostgreSQL and browser integration | [Candidate run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/48957187534) |
-| Container security | [Candidate run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/48957187706) |
-| Dependency security | [Candidate run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/48957187572) |
-| Runtime validation | [Candidate run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/48957187641) |
-| Backup restoration | [Candidate run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/48957187657) |
+| Standard CI | [Candidate run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/48988078357) |
+| PostgreSQL and browser integration | [Candidate run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/48988078496) |
+| Container security | [Candidate run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/48988078366) |
+| Dependency security | [Candidate run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/48988078362) |
+| Runtime validation | [Candidate run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/48988078428) |
+| Backup restoration | [Candidate run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/48988078401) |
 
-The candidate runs above refer to commit `452421a`, not necessarily the current main HEAD. See the [acceptance report](docs/FINAL-BETA-ACCEPTANCE.md) for historical test evidence and mock-pool benchmark limitations.
+The candidate runs above refer to commit `e4f1873` on `feat/public-beta-launch`, not necessarily the current `main` HEAD. See [Final release report](docs/FINAL-RELEASE-REPORT.md) and [Final beta acceptance report](docs/FINAL-BETA-ACCEPTANCE.md) for test evidence and mock-pool benchmark limitations.
 
 ## Roadmap to public beta
 
@@ -154,6 +157,11 @@ The candidate runs above refer to commit `452421a`, not necessarily the current 
 
 ## Documentation and release
 
+- [Zero-budget deployment guide](docs/ZERO-BUDGET-DEPLOYMENT.md)
+- [Production operations and recovery](docs/PRODUCTION-OPERATIONS.md)
+- [Public beta launch checklist](docs/PUBLIC-BETA-LAUNCH.md)
+- [Final release report](docs/FINAL-RELEASE-REPORT.md)
+- [Final beta acceptance report](docs/FINAL-BETA-ACCEPTANCE.md)
 - [Beta release candidate and mandatory acceptance gates](docs/BETA-RELEASE-CANDIDATE.md)
 - [Deployment, monitoring and recovery guide](docs/DEPLOYMENT.md)
 - [Environment template](.env.example) and [SaaS Compose template](compose.saas.yaml)
