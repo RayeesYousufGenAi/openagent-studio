@@ -1,0 +1,92 @@
+# Portable Docker Compose template for OpenAgent Studio (SaaS preview / staging).
+# Do NOT expose preview mode publicly without verified TLS, email delivery, and release approval.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-openagent}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-openagent_studio}
+    volumes:
+      - saas-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-openagent} -d $${POSTGRES_DB:-openagent_studio}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.saas
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3001:3001"
+    environment:
+      PORT: "3001"
+      OPENAGENT_SAAS_HOST: "0.0.0.0"
+      OPENAGENT_DATABASE_URL: ${OPENAGENT_DATABASE_URL:?Set OPENAGENT_DATABASE_URL}
+      OPENAGENT_DATABASE_TLS: ${OPENAGENT_DATABASE_TLS:-local-preview}
+      OPENAGENT_SAAS_STORAGE_KEY: ${OPENAGENT_SAAS_STORAGE_KEY:?Set 64-hex storage key}
+      OPENAGENT_RESEND_API_KEY: ${OPENAGENT_RESEND_API_KEY:-}
+      OPENAGENT_EMAIL_FROM: ${OPENAGENT_EMAIL_FROM:-}
+      OPENAGENT_TRUST_PROXY: ${OPENAGENT_TRUST_PROXY:-0}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.saas
+    command: ["node", "src/saas/worker.mjs"]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      OPENAGENT_DATABASE_URL: ${OPENAGENT_DATABASE_URL:?Set OPENAGENT_DATABASE_URL}
+      OPENAGENT_DATABASE_TLS: ${OPENAGENT_DATABASE_TLS:-local-preview}
+      OPENAGENT_SAAS_STORAGE_KEY: ${OPENAGENT_SAAS_STORAGE_KEY:?Set 64-hex storage key}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+volumes:
+  saas-pgdata:
