@@ -1,14 +1,38 @@
+<div align="center">
+
 # OpenAgent Studio
 
-**Visual AI workflow automation — created by [Rayees Yousuf](https://github.com/RayeesYousufGenAi).**
+### Build AI workflows. Connect your tools. Stay in control.
 
-![Beta candidate](https://img.shields.io/badge/version-1.0.0--beta.1-blue)
-![Node.js](https://img.shields.io/badge/Node.js-22%2B-green)
-![Release status](https://img.shields.io/badge/release-not%20approved-orange)
+A visual AI automation platform for developers, teams and automation enthusiasts.
 
-Build AI workflows, connect tools, introduce human approvals and manage execution from a visual workspace.
+Created by **[Rayees Yousuf](https://github.com/RayeesYousufGenAi)**
 
-> Private package beta candidate. Production startup remains intentionally blocked pending release acceptance. No public hosted service or live billing is announced.
+![Version](https://img.shields.io/badge/version-1.0.0--beta.1-blue)
+![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933)
+![PostgreSQL](https://img.shields.io/badge/database-PostgreSQL-4169E1)
+![Docker](https://img.shields.io/badge/containers-Docker-2496ED)
+![Status](https://img.shields.io/badge/status-beta%20candidate-orange)
+
+[Quick start](#legacy-quick-start) · [Features](#capabilities) · [Architecture](#architecture) · [Documentation](#documentation-and-release) · [Roadmap](docs/ROADMAP.md)
+
+</div>
+
+> **Release status:** Development beta candidate. Local experimentation is supported; public production deployment is not yet approved. No hosted service, live billing or open-source license is currently announced.
+
+## Why OpenAgent Studio?
+
+Build repeatable AI-powered processes without coupling every workflow to a single model provider. Combine visual workflow design, tool integrations, human approval checkpoints and execution history in one workspace.
+
+### Example use cases
+
+- Research and summarize information with AI.
+- Retrieve supported provider data and transform it into structured outputs.
+- Build scheduled internal reporting workflows.
+- Prototype human-in-the-loop automation with simulated approved writes.
+- Experiment locally with Ollama or configured cloud AI providers.
+
+These are illustrative workflow patterns, not guarantees of turnkey templates or live external write support.
 
 ## Capabilities
 
@@ -29,12 +53,39 @@ Two separate runtime modes share the workflow engine:
 - **Legacy:** local single-process workspace, token authentication and local storage.
 - **SaaS preview:** PostgreSQL-backed multi-user API and workspace UI, with a separate worker.
 
+### Runtime overview
+
+```mermaid
+flowchart TD
+    U[Browser workspace] --> A[Node.js API]
+    A --> E[Workflow engine]
+    E --> P[AI providers]
+    E --> I[Read-only integrations]
+    E --> H[Human approval checkpoints]
+    A --> D[(PostgreSQL)]
+    W[Background worker] --> D
+    W --> E
+```
+
+The diagram describes SaaS preview mode. Legacy mode uses local storage instead.
+
+## Technology stack
+
+| Layer | Technology |
+| --- | --- |
+| Runtime | Node.js 22+ / JavaScript ES modules |
+| Interface | Browser-based visual workspace |
+| Persistence | Local storage or PostgreSQL |
+| Automation | Workflow engine, durable jobs and schedules |
+| Infrastructure | Docker, Docker Compose, reverse proxy |
+| Quality | Node test runner, Playwright, GitHub Actions, Trivy |
+
 ## Legacy quick start
 
 Requires Node.js 22+.
 
 ```sh
-npm install
+npm ci
 npm test
 npm run demo
 export OPENAGENT_TOKEN=$(openssl rand -hex 32)
@@ -48,7 +99,7 @@ Open http://127.0.0.1:3000 and enter the token from your local environment. Keep
 Provision a disposable local PostgreSQL database and set its connection URL in your shell. Never use production data for preview tests.
 
 ```sh
-npm install
+npm ci
 export OPENAGENT_SAAS_STORAGE_KEY=$(openssl rand -hex 32)
 export OPENAGENT_DATABASE_TLS=local-preview
 node src/saas/start.mjs
@@ -78,6 +129,29 @@ docker build -t openagent-saas -f Dockerfile.saas .
 
 Both images have independent vulnerability scans and non-root checks. GitHub Actions also runs standard CI, PostgreSQL integration, runtime validation, dependency security and backup restoration. See [current workflow results](https://github.com/RayeesYousufGenAi/openagent-studio/actions); a passing historical run does not certify later commits.
 
+## Quality and release readiness
+
+| Validation | Evidence |
+| --- | --- |
+| Standard CI | [GitHub Actions](https://github.com/RayeesYousufGenAi/openagent-studio/actions) |
+| PostgreSQL and browser integration | [Candidate run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/48957187534) |
+| Container security | [Candidate run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/48957187706) |
+| Dependency security | [Candidate run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/48957187572) |
+| Runtime validation | [Candidate run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/48957187641) |
+| Backup restoration | [Candidate run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/48957187657) |
+
+The candidate runs above refer to commit `452421a`, not necessarily the current main HEAD. See the [acceptance report](docs/FINAL-BETA-ACCEPTANCE.md) for historical test evidence and mock-pool benchmark limitations.
+
+## Roadmap to public beta
+
+- [x] Visual workflow engine and local runtime
+- [x] Multi-user SaaS preview and durable worker
+- [x] Approval checkpoints and simulated writes
+- [x] Container, security and backup validation workflows
+- [ ] Real PostgreSQL load testing and final visual inspection
+- [ ] Verified hosting, HTTPS, transactional email and operational backups
+- [ ] Legal policies, license selection and explicit production acceptance
+
 ## Documentation and release
 
 - [Beta release candidate and mandatory acceptance gates](docs/BETA-RELEASE-CANDIDATE.md)
@@ -92,4 +166,18 @@ Both images have independent vulnerability scans and non-root checks. GitHub Act
 
 Production hosting, real email delivery, live provider behavior, load testing, legal policies and final operator acceptance remain subject to verification. External writes and live billing are not enabled for release. Do not place secrets in workflow definitions. Legacy storage remains single-process. Licensing has not been selected.
 
-Created by Rayees Yousuf.
+## Contributing and support
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before proposing changes. Use [GitHub Issues](https://github.com/RayeesYousufGenAi/openagent-studio/issues) for reproducible non-sensitive bugs and feature requests. Follow [SECURITY.md](SECURITY.md) for vulnerability reporting. Never include credentials or customer data in reports.
+
+## License
+
+A software license has not yet been selected. Repository access does not imply permission to redistribute or commercially reuse the code.
+
+---
+
+<div align="center">
+
+**OpenAgent Studio** · Created by [Rayees Yousuf](https://github.com/RayeesYousufGenAi)
+
+</div>
