@@ -43,6 +43,11 @@ test("SaaS server sets security headers and handles query params on static route
     const sitemap = await fetch(`http://127.0.0.1:${port}/sitemap.xml`);
     assert.equal(sitemap.status, 200);
     assert.match(sitemap.headers.get("content-type") ?? "", /application\/xml/);
+
+    const missingHtml = await fetch(`http://127.0.0.1:${port}/does-not-exist`, { headers: { Accept: "text/html" } });
+    assert.equal(missingHtml.status, 404);
+    assert.match(missingHtml.headers.get("content-type") ?? "", /text\/html/);
+    assert.match(await missingHtml.text(), /404 NOT FOUND/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

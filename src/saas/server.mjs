@@ -43,6 +43,7 @@ export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthCon
  const billing=method==="POST"&&path==="/v1/billing/sandbox/webhook";
  if(billing&&!sandboxBillingSecret)return send(404,{error:"Not found"});
  const entry=method==="POST"&&["/v1/auth/register","/v1/auth/login","/v1/auth/verify/request","/v1/auth/verify/consume","/v1/auth/reset/request","/v1/auth/reset/consume"].includes(path);
+ if(method==="GET"&&!pathname.startsWith("/v1/")&&(req.headers.accept??"").includes("text/html")){try{const data=await readFile(new URL("../../public/404.html",import.meta.url));res.writeHead(404,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","Permissions-Policy":"camera=(), microphone=(), geolocation=()","X-Robots-Tag":"noindex, nofollow","Content-Security-Policy":"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});return res.end(data);}catch{}}
  try{
  if((entry||hook||billing)&&!await sharedAllowed(pool,clientAddress(req,trustProxy),limit,windowMs))return send(429,{error:"Too many attempts"});
  const token=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization??"")?.[1];

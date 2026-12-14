@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/banner.png" alt="OpenAgent Studio — Visual AI Workflow Automation by Rayees Yousuf" width="100%">
+
 # OpenAgent Studio
 
 ### Build AI workflows. Connect your tools. Stay in control.
