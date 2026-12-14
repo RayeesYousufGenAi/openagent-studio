@@ -9,6 +9,7 @@
   },
   "scripts": {
     "test": "node --test",
+    "test:acceptance": "node --test test/beta-acceptance.test.mjs",
     "demo": "node examples/demo.mjs",
     "preflight": "node ops/preflight.mjs"
   },
