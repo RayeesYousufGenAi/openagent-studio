@@ -2,6 +2,8 @@
 
 <img src="assets/banner.png" alt="OpenAgent Studio — Visual AI Workflow Automation by Rayees Yousuf" width="100%">
 
+<p><img src="assets/logo.png" alt="OpenAgent Studio logo" width="84"></p>
+
 # OpenAgent Studio
 
 ### Build AI workflows. Connect your tools. Stay in control.
@@ -142,16 +144,16 @@ Both images have independent vulnerability scans and non-root checks. GitHub Act
 
 ## Quality and release readiness
 
-| Validation | Evidence |
+| Validation | Evidence (`main` @ `e23e3dd`) |
 | --- | --- |
-| Standard CI | [Candidate run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/48988078357) |
-| PostgreSQL and browser integration | [Candidate run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/48988078496) |
-| Container security | [Candidate run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/48988078366) |
-| Dependency security | [Candidate run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/48988078362) |
-| Runtime validation | [Candidate run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/48988078428) |
-| Backup restoration | [Candidate run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/48988078401) |
+| Standard CI | [Main run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/49312608005) |
+| PostgreSQL and browser integration | [Main run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/49312607733) |
+| Container security | [Main run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/49312607885) |
+| Dependency security | [Main run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/49312608091) |
+| Runtime validation | [Main run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/49312608044) |
+| Backup restoration | [Main run](https://github.com/RayeesYousufGenAi/openagent-studio/actions/runs/49312607717) |
 
-The candidate runs above refer to commit `e4f1873` on `feat/public-beta-launch`, not necessarily the current `main` HEAD. See [Final release report](docs/FINAL-RELEASE-REPORT.md) and [Final beta acceptance report](docs/FINAL-BETA-ACCEPTANCE.md) for test evidence and mock-pool benchmark limitations.
+All six workflows passed on `main` (`e23e3dd`). See [Final release report](docs/FINAL-RELEASE-REPORT.md) and [Final beta acceptance report](docs/FINAL-BETA-ACCEPTANCE.md) for test evidence and mock-pool benchmark limitations.
 
 ## Roadmap to public beta
 
@@ -159,14 +161,18 @@ The candidate runs above refer to commit `e4f1873` on `feat/public-beta-launch`,
 - [x] Multi-user SaaS preview and durable worker
 - [x] Approval checkpoints and simulated writes
 - [x] Container, security and backup validation workflows
-- [ ] Real PostgreSQL load testing and final visual inspection
+- [x] Atomic DB beta quotas, 30-day retention cleanup, and desktop/mobile UI screenshot inspection
+- [ ] Real PostgreSQL load testing on target host
 - [ ] Verified hosting, HTTPS, transactional email and operational backups
 - [ ] Legal policies, license selection and explicit production acceptance
 
 ## Documentation and release
 
+- [Master launch checklist](docs/MASTER-LAUNCH-CHECKLIST.md)
 - [Zero-budget deployment guide](docs/ZERO-BUDGET-DEPLOYMENT.md)
 - [Production operations and recovery](docs/PRODUCTION-OPERATIONS.md)
+- [Security audit](docs/SECURITY-AUDIT.md) · [SEO audit](docs/SEO-AUDIT.md)
+- [Launch campaign drafts](docs/LAUNCH-CAMPAIGN.md)
 - [Public beta launch checklist](docs/PUBLIC-BETA-LAUNCH.md)
 - [Final release report](docs/FINAL-RELEASE-REPORT.md)
 - [Final beta acceptance report](docs/FINAL-BETA-ACCEPTANCE.md)
