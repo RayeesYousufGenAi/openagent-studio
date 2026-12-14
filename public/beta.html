@@ -1,3 +1,144 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OpenAgent Studio | Build AI workflows</title><meta name="description" content="Build, organize and review AI workflows in OpenAgent Studio, created by Rayees Yousuf."><meta name="robots" content="noindex,nofollow"><meta property="og:title" content="OpenAgent Studio | Build AI workflows"><meta property="og:description" content="Build, organize and review AI workflows in OpenAgent Studio, created by Rayees Yousuf."><meta property="og:type" content="website"><meta name="twitter:card" content="summary"><meta name="twitter:title" content="OpenAgent Studio | Build AI workflows"><meta name="twitter:description" content="Build, organize and review AI workflows in OpenAgent Studio, created by Rayees Yousuf."><link rel="canonical" href="https://studio.example.com/beta"><script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"OpenAgent Studio","applicationCategory":"DeveloperApplication","operatingSystem":"Web","author":{"@type":"Person","name":"Rayees Yousuf","url":"https://github.com/RayeesYousufGenAi"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/beta.css"></head>
-<body><header><a href="/beta">OpenAgent Studio</a><nav aria-label="Main navigation"><a href="#features">Features</a><a href="#pricing">Pricing</a><a href="/">Studio</a></nav></header><main><section class="hero"><p class="eyebrow">FREE BETA PREVIEW</p><h1>Build AI workflows.<br>Stay in control.</h1><p>Connect AI steps, organize workspaces and review sensitive operations before execution.</p><a class="cta" href="/">Open Studio</a><p class="note">Preview software. Public beta is subject to security acceptance.</p></section><section id="features"><h2>One workspace for your automations</h2><div class="grid"><article><h3>Compose</h3><p>Build workflows with inputs, AI steps and approval gates.</p></article><article><h3>Collaborate</h3><p>Manage workspace membership and review execution history.</p></article><article><h3>Control</h3><p>Review proposed operations. External write execution is disabled by default.</p></article></div></section><section id="pricing"><h2>Start with the free beta</h2><article><h3>Free preview</h3><p class="price">$0</p><p>No live billing. Provider API charges may apply separately. Availability and limits may change during beta.</p><a class="cta" href="/">Explore Studio</a></article></section><section><h2>Getting started</h2><ol><li>Create an account in Studio.</li><li>Select your workspace and configure your own provider credentials if needed.</li><li>Create a workflow and review its results.</li></ol></section></main><footer>Created by <a href="https://github.com/RayeesYousufGenAi">Rayees Yousuf</a> · OpenAgent Studio · <a href="/guide">Guide</a> · <a href="/privacy">Privacy draft</a> · <a href="/terms">Terms draft</a></footer></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenAgent Studio | Visual AI Workflow Automation Platform</title>
+  <meta name="description" content="OpenAgent Studio — Visual AI workflow automation with BYOK multi-provider AI, human-in-the-loop approvals, and self-hostable SaaS + legacy modes. Created by Rayees Yousuf.">
+  <meta name="robots" content="noindex,nofollow">
+  <meta property="og:title" content="OpenAgent Studio | Visual AI Workflow Automation">
+  <meta property="og:description" content="Build AI workflows, connect tools, introduce human approvals, and run with your own API keys. Created by Rayees Yousuf.">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="OpenAgent Studio | Visual AI Workflow Automation">
+  <meta name="twitter:description" content="Visual AI workflow automation with BYOK, human approvals, and self-hostable SaaS + legacy modes.">
+  <link rel="canonical" href="https://studio.example.com/beta">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/beta.css">
+  <script type="application/ld+json">
+  [
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "OpenAgent Studio",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Web, Linux, macOS, Windows",
+      "author": { "@type": "Person", "name": "Rayees Yousuf", "url": "https://github.com/RayeesYousufGenAi" },
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "OpenAgent Studio",
+      "url": "https://studio.example.com/beta"
+    }
+  ]
+  </script>
+</head>
+<body>
+  <header>
+    <a href="/beta"><strong>OpenAgent Studio</strong></a>
+    <nav aria-label="Main navigation">
+      <a href="#features">Features</a>
+      <a href="#integrations">Integrations</a>
+      <a href="#how-it-works">How It Works</a>
+      <a href="#pricing">Beta Pricing</a>
+      <a href="#faq">FAQ</a>
+      <a href="/guide">Guide</a>
+      <a href="/">Studio</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <p class="eyebrow">FREE BETA PREVIEW · BYOK</p>
+      <h1>Build AI workflows.<br>Stay in control.</h1>
+      <p>Design multi-step AI workflows, connect read-only tools, pause for human approvals, and manage execution history across isolated workspaces or local self-hosted mode.</p>
+      <a class="cta" href="/">Open Studio</a>
+      <p class="note">Beta candidate (<code>1.0.0-beta.1</code>). Public production hosting and live billing are disabled pending release acceptance.</p>
+    </section>
+
+    <section id="features">
+      <h2>One workspace for your automations</h2>
+      <div class="grid">
+        <article>
+          <h3>Visual Dependency Graph</h3>
+          <p>Compose Input, Constant, Collect, AI, Approval, and Integration nodes with cycle detection and validation.</p>
+        </article>
+        <article>
+          <h3>Human-in-the-Loop</h3>
+          <p>Pause sensitive workflows at dedicated approval checkpoints before resuming execution.</p>
+        </article>
+        <article>
+          <h3>Durable Workers &amp; Schedules</h3>
+          <p>PostgreSQL-backed job queues, lease recovery, cron-style intervals, and HMAC-signed webhooks.</p>
+        </article>
+        <article>
+          <h3>Workspace RBAC &amp; Audit</h3>
+          <p>Owner, Admin, Editor, and Viewer roles with encrypted workspace credentials and immutable audit logs.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="integrations">
+      <h2>Bring Your Own Key (BYOK) &amp; Integrations</h2>
+      <div class="grid">
+        <article>
+          <h3>AI Model Providers</h3>
+          <p>Supports OpenAI, Anthropic Claude, Google Gemini, DeepSeek, and opt-in local Ollama using your own encrypted keys.</p>
+        </article>
+        <article>
+          <h3>Read-Only Tool Connectors</h3>
+          <p>Connect GitHub, Google profile/OAuth, and Shopify metadata safely. External write actions remain disabled by default.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="how-it-works">
+      <h2>How it works</h2>
+      <ol>
+        <li>Create an account and select your isolated workspace in Studio.</li>
+        <li>Configure your own AI provider credentials (encrypted at rest).</li>
+        <li>Build or import a workflow with optional human approval gates.</li>
+        <li>Execute immediately, schedule recurring runs, or trigger via signed webhooks.</li>
+      </ol>
+    </section>
+
+    <section id="pricing">
+      <h2>Free beta access</h2>
+      <article>
+        <h3>Beta Preview Plan</h3>
+        <p class="price">$0</p>
+        <p>No live billing or automatic charges. Bring your own AI provider API keys. Beta caps apply (e.g. 100 monthly runs/workspace, 2 concurrent jobs, invite-only when configured).</p>
+        <a class="cta" href="/">Explore Studio</a>
+      </article>
+    </section>
+
+    <section id="faq">
+      <h2>Frequently asked questions</h2>
+      <div class="grid">
+        <article>
+          <h3>Can I self-host OpenAgent Studio?</h3>
+          <p>Yes. Run Legacy single-user mode (<code>src/start.mjs</code>) or PostgreSQL-backed SaaS preview (<code>src/saas/start.mjs</code>) via Node.js 22+ or Docker Compose.</p>
+        </article>
+        <article>
+          <h3>Are external writes enabled?</h3>
+          <p>No. External writes and live billing remain disabled for the beta release candidate.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="about">
+      <h2>About the creator</h2>
+      <p>OpenAgent Studio is created and maintained by <a href="https://github.com/RayeesYousufGenAi">Rayees Yousuf</a>. View the source and documentation on <a href="https://github.com/RayeesYousufGenAi/openagent-studio">GitHub</a>.</p>
+    </section>
+  </main>
+
+  <footer>
+    Created by <a href="https://github.com/RayeesYousufGenAi">Rayees Yousuf</a> · OpenAgent Studio ·
+    <a href="/guide">Guide</a> ·
+    <a href="/privacy">Privacy draft</a> ·
+    <a href="/terms">Terms draft</a>
+  </footer>
+</body>
+</html>

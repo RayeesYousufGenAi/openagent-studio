@@ -36,6 +36,12 @@ Build repeatable AI-powered processes without coupling every workflow to a singl
 
 These are illustrative workflow patterns, not guarantees of turnkey templates or live external write support.
 
+## Screenshots
+
+| Beta Landing Page (Desktop 1440px) | Beta Landing Page (Mobile 390px) | Workspace Console (`saas.html`) |
+| --- | --- | --- |
+| ![Beta Desktop](assets/screenshots/beta-desktop.png) | ![Beta Mobile](assets/screenshots/beta-mobile.png) | ![Studio Console](assets/screenshots/studio-desktop.png) |
+
 ## Capabilities
 
 | Area | Capabilities |
