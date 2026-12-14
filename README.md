@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/banner.png" alt="OpenAgent Studio — Visual AI Workflow Automation by Rayees Yousuf" width="100%">
+
 # OpenAgent Studio
 
 ### Build AI workflows. Connect your tools. Stay in control.
@@ -33,6 +35,12 @@ Build repeatable AI-powered processes without coupling every workflow to a singl
 - Experiment locally with Ollama or configured cloud AI providers.
 
 These are illustrative workflow patterns, not guarantees of turnkey templates or live external write support.
+
+## Screenshots
+
+| Beta Landing Page (Desktop 1440px) | Beta Landing Page (Mobile 390px) | Workspace Console (`saas.html`) |
+| --- | --- | --- |
+| ![Beta Desktop](assets/screenshots/beta-desktop.png) | ![Beta Mobile](assets/screenshots/beta-mobile.png) | ![Studio Console](assets/screenshots/studio-desktop.png) |
 
 ## Capabilities
 

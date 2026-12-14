@@ -43,6 +43,7 @@ export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthCon
  const billing=method==="POST"&&path==="/v1/billing/sandbox/webhook";
  if(billing&&!sandboxBillingSecret)return send(404,{error:"Not found"});
  const entry=method==="POST"&&["/v1/auth/register","/v1/auth/login","/v1/auth/verify/request","/v1/auth/verify/consume","/v1/auth/reset/request","/v1/auth/reset/consume"].includes(path);
+ if(method==="GET"&&!pathname.startsWith("/v1/")&&(req.headers.accept??"").includes("text/html")){try{const data=await readFile(new URL("../../public/404.html",import.meta.url));res.writeHead(404,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","Permissions-Policy":"camera=(), microphone=(), geolocation=()","X-Robots-Tag":"noindex, nofollow","Content-Security-Policy":"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});return res.end(data);}catch{}}
  try{
  if((entry||hook||billing)&&!await sharedAllowed(pool,clientAddress(req,trustProxy),limit,windowMs))return send(429,{error:"Too many attempts"});
  const token=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization??"")?.[1];
@@ -58,12 +59,12 @@ export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthCon
  if(billing){try{return send(200,await sandboxBilling(pool,{secret:sandboxBillingSecret,timestamp:req.headers["x-openagent-timestamp"],signature:req.headers["x-openagent-signature"],raw}));}catch{return send(403,{error:"Billing event denied"});}}
  if(hook){try{return send(202,await queue.webhook(hook[1],hook[2],req.headers["x-openagent-timestamp"],req.headers["x-openagent-signature"],raw,body));}catch(e){return send(e.message==="Replay"?409:403,{error:"Webhook denied"});}}
  if(entry&&/\/auth\/(verify|reset)\/(request|consume)$/.test(path)){const [,purpose,action]=/\/auth\/(verify|reset)\/(request|consume)$/.exec(path);if(action==="request"){if(!deliverEmail)return send(503,{error:"Email delivery unavailable"});try{await challenges.request(body.email,purpose);}catch{}return send(202,{status:"accepted"});}try{return send(200,await challenges.consume(body.token,purpose,body.password));}catch{return send(400,{error:"Invalid challenge"});}}
- if(entry){try{if(path.endsWith("/register")){if(betaLimits?.inviteCode&&!verifyInviteCode(betaLimits.inviteCode,body.inviteCode))return send(403,{error:"Valid beta invite code required"});if(betaLimits?.maxUsers){const uq=await pool.query("SELECT count(*)::int AS count FROM users");if((uq.rows[0]?.count??0)>=betaLimits.maxUsers)return send(403,{error:"Beta user capacity reached"});}}const result=path.endsWith("/register")?await auth.register(body.email,body.password):await auth.login(body.email,body.password);return send(path.endsWith("/register")?201:200,result);}catch{return send(400,{error:"Account request failed"});}}
+ if(entry){try{if(path.endsWith("/register")&&betaLimits?.inviteCode&&!verifyInviteCode(betaLimits.inviteCode,body.inviteCode))return send(403,{error:"Valid beta invite code required"});const result=path.endsWith("/register")?await auth.register(body.email,body.password,{maxUsers:betaLimits?.maxUsers}):await auth.login(body.email,body.password);return send(path.endsWith("/register")?201:200,result);}catch(e){return send(e.message==="Beta user capacity reached"?403:400,{error:e.message==="Beta user capacity reached"?e.message:"Account request failed"});}}
  if(method==="POST"&&path==="/v1/auth/logout"){await auth.logout(token);return send(200,{status:"revoked"});}
  if(method==="GET"&&path==="/v1/auth/session")return send(200,{userId});
  if(method==="GET"&&path==="/v1/workspaces"){const q=await pool.query("SELECT w.id,w.name,m.role FROM workspaces w JOIN memberships m ON m.workspace_id=w.id WHERE m.user_id=$1",[userId]);return send(200,q.rows);}
  try{
- if(method==="POST"&&path==="/v1/workspaces"){if(betaLimits?.maxWorkspacesPerUser){const wq=await pool.query("SELECT count(*)::int AS count FROM memberships WHERE user_id=$1 AND role='owner'",[userId]);if((wq.rows[0]?.count??0)>=betaLimits.maxWorkspacesPerUser)return send(403,{error:"Workspace limit reached"});}return send(201,await team.create(userId,body.name));}
+ if(method==="POST"&&path==="/v1/workspaces")return send(201,await team.create(userId,body.name,{maxWorkspacesPerUser:betaLimits?.maxWorkspacesPerUser}));
  if(method==="POST"&&path==="/v1/invitations/accept")return send(200,await team.accept(userId,body.token));
  const t=/^\/v1\/workspaces\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/(rename|members|invite|membership|audit)$/.exec(path);
  if(t){const [,id,op]=t;
@@ -73,7 +74,7 @@ export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthCon
  if(method==="POST"&&op==="invite")return send(201,await team.invite(userId,id,body.email,body.role));
  if(method==="POST"&&op==="membership")return send(200,await team.change(userId,id,body.userId,body.role));
  }
- }catch(e){return send(e.message==="Forbidden"?403:400,{error:"Workspace request denied"});}
+ }catch(e){return send(["Forbidden","Workspace limit reached"].includes(e.message)?403:400,{error:e.message==="Workspace limit reached"?e.message:"Workspace request denied"});}
  try{
  const o=/^\/v1\/workspaces\/([a-f0-9-]{36})\/oauth\/(begin|finish)$/.exec(path);
  if(o&&method==="POST"){const context={user:userId,session:token,workspace:o[1],provider:body.provider,state:body.state};return send(200,o[2]==="begin"?await oauth.begin(context):await oauth.finish(context,body.code));}
@@ -97,14 +98,14 @@ export function createSaasApi(pool,{limit=10,windowMs=60000,key,fetcher,oauthCon
  if(method==="POST"&&op==="webhooks")return send(201,await queue.webhookCreate(userId,id,body.workflowId));
  if(method==="POST"&&op==="jobs/resolve")return send(200,await queue.resolve(userId,id,body.id,body.decision,body.confirm));
  if(method==="GET"&&op==="jobs")return send(200,await queue.list(userId,id));
- if(method==="POST"&&op==="jobs"){if(betaLimits?.maxConcurrentJobsPerWorkspace){const jq=await pool.query("SELECT count(*)::int AS count FROM workspace_jobs WHERE workspace_id=$1 AND status IN ('queued','running')",[id]);if((jq.rows[0]?.count??0)>=betaLimits.maxConcurrentJobsPerWorkspace)return send(429,{error:"Concurrent execution limit reached"});}return send(202,await queue.enqueue(userId,id,body.workflowId,body.input));}
+ if(method==="POST"&&op==="jobs")return send(202,await queue.enqueue(userId,id,body.workflowId,body.input,{maxConcurrentJobsPerWorkspace:betaLimits?.maxConcurrentJobsPerWorkspace}));
  if(method==="GET"&&op==="schedules")return send(200,await queue.schedules(userId,id));
  if(method==="POST"&&op==="schedules")return send(201,await queue.schedule(userId,id,body.workflowId,body.intervalMs));
  if(method==="POST"&&op==="schedules/remove")return send(200,await queue.removeSchedule(userId,id,body.id));
  }
- }catch(e){return send(e.message==="Forbidden"?403:400,{error:"Queue request denied"});}
+ }catch(e){return send(e.message==="Concurrent execution limit reached"?429:e.message==="Forbidden"?403:400,{error:e.message==="Concurrent execution limit reached"?e.message:"Queue request denied"});}
  const match=/^\/v1\/workspaces\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/workflows$/.exec(path);
- if(match){const id=match[1];if(method==="GET")return send(200,(await repo.list(userId,id)).map(branded));if(method==="POST"){try{if(betaLimits?.maxNodesPerWorkflow&&Array.isArray(body.definition?.nodes)&&body.definition.nodes.length>betaLimits.maxNodesPerWorkflow)return send(400,{error:"Workflow exceeds beta node limit"});if(betaLimits?.maxWorkflowsPerWorkspace){const wfq=await pool.query("SELECT count(*)::int AS count FROM workspace_workflows WHERE workspace_id=$1",[id]);if((wfq.rows[0]?.count??0)>=betaLimits.maxWorkflowsPerWorkspace)return send(403,{error:"Workflow limit reached"});}return send(201,await repo.create(userId,id,body.name,body.definition));}catch(e){return send(e.message==="Forbidden"?403:400,{error:"Workflow request denied"});}}}
+ if(match){const id=match[1];if(method==="GET")return send(200,(await repo.list(userId,id)).map(branded));if(method==="POST"){try{return send(201,await repo.create(userId,id,body.name,body.definition,{maxWorkflowsPerWorkspace:betaLimits?.maxWorkflowsPerWorkspace,maxNodesPerWorkflow:betaLimits?.maxNodesPerWorkflow}));}catch(e){return send(["Forbidden","Workflow limit reached"].includes(e.message)?403:400,{error:e.message==="Workflow limit reached"?e.message:"Workflow request denied"});}}}
  return send(404,{error:"Not found"});
  }catch{return send(500,{error:"Request failed"});}
  });
